@@ -12,7 +12,10 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Moon, Sun } from "lucide-react";
+import { CheckCircle2, Moon, Sun } from "lucide-react";
+
+// How long the "Scores submitted" overlay stays up (the countdown ring uses the same time)
+const SUBMITTED_OVERLAY_MS = 3000;
 
 interface Contestant {
   id: number;
@@ -55,6 +58,15 @@ export default function JudgeScorePage() {
   const [adminEncodedTalentCriteria, setAdminEncodedTalentCriteria] = useState<Set<number>>(new Set());
   // Bumped whenever the admin changes contestants, judges or criteria
   const [dataVersion, setDataVersion] = useState(0);
+  // True while the "Scores submitted" overlay with its countdown ring is showing
+  const [showSubmittedOverlay, setShowSubmittedOverlay] = useState(false);
+
+  // The overlay hides itself after a few seconds; its ring animation is set to the same length.
+  useEffect(() => {
+    if (!showSubmittedOverlay) return;
+    const timer = setTimeout(() => setShowSubmittedOverlay(false), SUBMITTED_OVERLAY_MS);
+    return () => clearTimeout(timer);
+  }, [showSubmittedOverlay]);
 
   // Theme toggle function
   const toggleTheme = () => {
@@ -209,7 +221,7 @@ export default function JudgeScorePage() {
     setConnectionStatus(prev => {
       // Show success toast if we were previously disconnected
       if (prev === 'disconnected') {
-        toast.success("Connection restored!");
+        toast.success("Connection restored!", { position: "bottom-center" });
       }
       return 'connected';
     });
@@ -218,7 +230,7 @@ export default function JudgeScorePage() {
   const handleDisconnect = useCallback(() => {
     console.log("Socket disconnected");
     setConnectionStatus('disconnected');
-    toast.error("Connection lost. Trying to reconnect...");
+    toast.error("Connection lost. Trying to reconnect...", { position: "bottom-center" });
   }, []);
 
   const handleConnecting = useCallback(() => {
@@ -551,7 +563,7 @@ export default function JudgeScorePage() {
       });
     });
     if (tooLow.length) {
-      toast.error(`Cannot submit, below the minimum of ${MIN_SCORE_RATIO * 100}%: ${tooLow.join(", ")}`);
+      toast.error(`Cannot submit, below the minimum of ${MIN_SCORE_RATIO * 100}%: ${tooLow.join(", ")}`, { position: "bottom-center" });
       return;
     }
     // Only send the current payload (visible/active scores)
@@ -567,7 +579,8 @@ export default function JudgeScorePage() {
     });
     if (res.ok) {
       if (localStorageKey) localStorage.removeItem(localStorageKey);
-      toast.success("Scores submitted!");
+      // The submit confirmation is a centered overlay, not a toast.
+      setShowSubmittedOverlay(true);
     } else {
       let reason = "Failed to submit scores";
       try {
@@ -576,7 +589,7 @@ export default function JudgeScorePage() {
           reason = body.details?.length ? `${body.error}: ${body.details.join(", ")}` : body.error;
         }
       } catch { }
-      toast.error(reason);
+      toast.error(reason, { position: "bottom-center" });
     }
   };
 
@@ -616,7 +629,7 @@ export default function JudgeScorePage() {
     const raw = scores[`${contestantId}_${subCriteriaId}`];
     if (isUnderMin(raw, weight)) {
       handleScoreChange(contestantId, subCriteriaId, "");
-      toast.error(`Minimum for this criteria is ${minScoreFor(weight).toFixed(2)} (70% of ${weight}%)`);
+      toast.error(`Minimum for this criteria is ${minScoreFor(weight).toFixed(2)} (70% of ${weight}%)`, { position: "bottom-center" });
     }
   };
 
@@ -648,6 +661,41 @@ export default function JudgeScorePage() {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-primary/10 to-background p-2">
+      {showSubmittedOverlay && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-4 rounded-xl border bg-card px-10 py-8 shadow-2xl">
+            <div className="relative w-16 h-16 flex items-center justify-center">
+              {/* Countdown ring: circles shrink as the overlay auto-hides */}
+              <svg
+                className="absolute inset-0 w-16 h-16 text-green-500"
+                viewBox="0 0 64 64"
+                fill="none"
+              >
+                {/* The animation must sit on the circle itself: an inline style on the <svg>
+                    only inherits down, and the circle's own strokeDashoffset attribute
+                    blocks it, which left the ring static. */}
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="28"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  style={{
+                    strokeDasharray: 175.93,
+                    strokeDashoffset: 0,
+                    animation: `submittedCountdown ${SUBMITTED_OVERLAY_MS}ms linear forwards`,
+                  }}
+                />
+              </svg>
+              <CheckCircle2 className="w-8 h-8 text-green-500" />
+            </div>
+            <div className="text-center">
+              <p className="text-lg font-semibold">Scores submitted</p>
+            </div>
+          </div>
+        </div>
+      )}
       <Card className="w-full max-w-7xl mx-auto p-4 flex flex-col gap-1 shadow-xl overflow-x-auto h-[95vh]">
         <div className="flex flex-row items-start justify-between w-full">
           <div className="flex-1 text-left text-base text-muted-foreground font-medium">

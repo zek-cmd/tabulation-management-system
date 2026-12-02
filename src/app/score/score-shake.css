@@ -7,3 +7,9 @@
   30%, 50%, 70% { transform: translateX(-8px); }
   40%, 60% { transform: translateX(8px); }
 }
+/* Countdown ring on the "Scores submitted" overlay: the circle shrinks to nothing,
+   matching how long the overlay stays on screen. */
+@keyframes submittedCountdown {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 175.93; }
+}
