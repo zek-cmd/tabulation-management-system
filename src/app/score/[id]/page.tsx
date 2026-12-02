@@ -1,5 +1,6 @@
 "use client";
 import { getApiUrl } from "@/lib/api";
+import { minScoreFor, MIN_SCORE_RATIO } from "@/lib/scoreLimits";
 import { GENDERS, GENDER_GROUP_LABELS, GENDER_ORDER, genderKey, sexRowClass, sexSortOrder, sexTag } from "@/lib/gender";
 
 import "../score-shake.css";
@@ -526,21 +527,33 @@ export default function JudgeScorePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const payload: { contestantId: number; subCriteriaId: number; value: number }[] = [];
+    const tooLow: string[] = [];
     mainGroups.forEach(main => {
       main.subCriterias.forEach(sub => {
         contestants.forEach(contestant => {
           // Only include scores for visible contestants and sub-criteria
           const val = scores[`${contestant.id}_${sub.id}`];
           if (val !== undefined && val !== "") {
+            const num = parseFloat(val);
+            // A score below 70% of this criteria's weight is refused here as well,
+            // so a stale screen or a slow typist cannot slip under the floor.
+            if (!isNaN(num) && num < minScoreFor(sub.weight)) {
+              tooLow.push(`${contestant.name} - ${sub.name} (min ${minScoreFor(sub.weight).toFixed(2)})`);
+              return;
+            }
             payload.push({
               contestantId: contestant.id,
               subCriteriaId: sub.id,
-              value: parseFloat(val),
+              value: num,
             });
           }
         });
       });
     });
+    if (tooLow.length) {
+      toast.error(`Cannot submit, below the minimum of ${MIN_SCORE_RATIO * 100}%: ${tooLow.join(", ")}`);
+      return;
+    }
     // Only send the current payload (visible/active scores)
     const res = await fetch(getApiUrl("/api/score"), {
       method: "POST",
@@ -556,7 +569,14 @@ export default function JudgeScorePage() {
       if (localStorageKey) localStorage.removeItem(localStorageKey);
       toast.success("Scores submitted!");
     } else {
-      toast.error("Failed to submit scores");
+      let reason = "Failed to submit scores";
+      try {
+        const body = await res.json();
+        if (body?.error) {
+          reason = body.details?.length ? `${body.error}: ${body.details.join(", ")}` : body.error;
+        }
+      } catch { }
+      toast.error(reason);
     }
   };
 
@@ -582,6 +602,22 @@ export default function JudgeScorePage() {
   // Add back handleScoreChange for input fields
   const handleScoreChange = (contestantId: number, subCriteriaId: number, value: string) => {
     setScores(prev => ({ ...prev, [`${contestantId}_${subCriteriaId}`]: value }));
+  };
+
+  // A score under 70% of its criteria's weight is shown in red while it is typed,
+  // then cleared when the judge leaves the field.
+  const isUnderMin = (raw: string | undefined, weight: number | null | undefined) => {
+    if (raw === undefined || raw === "") return false;
+    const val = parseFloat(raw);
+    return !isNaN(val) && val < minScoreFor(weight);
+  };
+
+  const handleScoreBlur = (contestantId: number, subCriteriaId: number, weight: number | null | undefined) => {
+    const raw = scores[`${contestantId}_${subCriteriaId}`];
+    if (isUnderMin(raw, weight)) {
+      handleScoreChange(contestantId, subCriteriaId, "");
+      toast.error(`Minimum for this criteria is ${minScoreFor(weight).toFixed(2)} (70% of ${weight}%)`);
+    }
   };
 
   // Helper function to get current lock status
@@ -743,8 +779,9 @@ export default function JudgeScorePage() {
                                   min={0}
                                   max={sub.weight}
                                   step={0.01}
-                                  className="w-full h-8 px-1 py-0 text-xs text-center"
+                                  className={`w-full h-8 px-1 py-0 text-xs text-center ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
                                   value={scores[`${contestant.id}_${sub.id}`] || ""}
+                                  onBlur={() => handleScoreBlur(contestant.id, sub.id, sub.weight)}
                                   onChange={e => {
                                     const v = e.target.value;
                                     if (v && parseFloat(v) > sub.weight) {
@@ -830,8 +867,9 @@ export default function JudgeScorePage() {
                                   min={0}
                                   max={sub.weight}
                                   step={0.01}
-                                  className="w-full h-8 px-1 py-0 text-xs text-center"
+                                  className={`w-full h-8 px-1 py-0 text-xs text-center ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
                                   value={scores[`${contestant.id}_${sub.id}`] || ""}
+                                  onBlur={() => handleScoreBlur(contestant.id, sub.id, sub.weight)}
                                   onChange={e => {
                                     const v = e.target.value;
                                     if (v && parseFloat(v) > sub.weight) {

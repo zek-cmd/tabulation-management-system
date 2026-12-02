@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Phase } from "@prisma/client";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
+import { minScoreFor, MIN_SCORE_RATIO } from "@/lib/scoreLimits";
 
 // GET: Get all scores for a judge and event
 export async function GET(req: NextRequest) {
@@ -27,6 +28,25 @@ export async function POST(req: NextRequest) {
   const scorePhase = phase || "PRELIMINARY";
   if (!judgeId || !eventId || !Array.isArray(scores)) {
     return NextResponse.json({ error: "Missing or invalid data" }, { status: 400 });
+  }
+  // Every saved value must be at least 70% of its own criteria's weight.
+  const criteriaRows = await prisma.criteria.findMany({
+    where: { id: { in: (scores as { subCriteriaId: number }[]).map(s => Number(s.subCriteriaId)) } },
+    select: { id: true, name: true, weight: true },
+  });
+  const weightById = new Map(criteriaRows.map(c => [c.id, c.weight]));
+  const rejected: string[] = [];
+  for (const s of scores as { subCriteriaId: number; value: number }[]) {
+    const min = minScoreFor(weightById.get(Number(s.subCriteriaId)) ?? 0);
+    if (Number(s.value) < min) {
+      rejected.push(`${weightById.get(Number(s.subCriteriaId)) ?? ""}% criteria needs at least ${min}`);
+    }
+  }
+  if (rejected.length) {
+    return NextResponse.json(
+      { error: `Score below the ${MIN_SCORE_RATIO * 100}% minimum`, details: rejected },
+      { status: 400 }
+    );
   }
   await prisma.score.deleteMany({
     where: {
