@@ -231,7 +231,7 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
                 <th className="border px-2 py-1">Name</th>
                 {judges.map((judge) => (
                   <th key={judge.id} className="border px-2 py-1 text-center">
-                    Judge {judge.number}
+                    {judge.name && judge.name.trim() ? judge.name : `Judge ${judge.number}`}
                   </th>
                 ))}
                 <th className="border px-2 py-1">Total Rank</th>
