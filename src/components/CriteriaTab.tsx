@@ -19,6 +19,7 @@ type Event = {
   venue?: string;
   status: string;
   hasTwoPhases?: boolean;
+  minScorePercent?: number;
 };
 
 type SubCriteria = {
@@ -46,6 +47,50 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
   const [criterias, setCriterias] = useState<MainCriteria[]>([]);
   const [criteriaLoading, setCriteriaLoading] = useState(false);
   const [selectedViewPhase, setSelectedViewPhase] = useState<string>(currentPhase);
+
+  // Minimum score a judge may give, as a share of each criteria's weight (per event)
+  const [minScorePercent, setMinScorePercent] = useState<string>(
+    String(event?.minScorePercent ?? 70)
+  );
+  const [savingMinScore, setSavingMinScore] = useState(false);
+
+  useEffect(() => {
+    setMinScorePercent(String(event?.minScorePercent ?? 70));
+  }, [event?.minScorePercent, event?.id]);
+
+  const handleSaveMinScorePercent = async () => {
+    const value = Number(minScorePercent);
+    if (!Number.isFinite(value) || value < 1 || value > 100) {
+      toast.error("Enter a percentage between 1 and 100");
+      return;
+    }
+    setSavingMinScore(true);
+    try {
+      const res = await fetch(getApiUrl(`/api/admin/events/${event.id}`), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: event.name,
+          date: event.date,
+          status: event.status,
+          institutionName: event.institutionName,
+          institutionAddress: event.institutionAddress,
+          venue: event.venue,
+          hasTwoPhases: event.hasTwoPhases,
+          minScorePercent: value,
+        }),
+      });
+      if (res.ok) {
+        toast.success(`Minimum score set to ${value}% of each criteria's weight`);
+      } else {
+        toast.error("Failed to save the minimum score");
+      }
+    } catch {
+      toast.error("Failed to save the minimum score");
+    } finally {
+      setSavingMinScore(false);
+    }
+  };
 
   // Add Main Criteria Dialog
   const [addMainCriteriaOpen, setAddMainCriteriaOpen] = useState(false);
@@ -271,6 +316,30 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
 
   return (
     <div className="h-full flex flex-col">
+      {/* Judges may never score below this share of a criteria's weight */}
+      <div className="flex flex-wrap items-end gap-3 border-b pb-3 mb-3 flex-shrink-0">
+        <div>
+          <div className="text-sm font-medium">Minimum score a judge may give</div>
+          <div className="text-xs text-muted-foreground">
+            A share of each criteria&apos;s weight.
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Input
+            type="number"
+            min={1}
+            max={100}
+            step={1}
+            value={minScorePercent}
+            onChange={(e) => setMinScorePercent(e.target.value)}
+            className="w-24"
+          />
+          <span className="text-sm text-muted-foreground">%</span>
+          <Button size="sm" onClick={handleSaveMinScorePercent} disabled={savingMinScore}>
+            {savingMinScore ? "Saving..." : "Save"}
+          </Button>
+        </div>
+      </div>
       <div className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-30 border-b flex-shrink-0 py-2 px-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-semibold text-lg">

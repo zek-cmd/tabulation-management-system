@@ -1,6 +1,6 @@
 "use client";
 import { getApiUrl } from "@/lib/api";
-import { minScoreFor, MIN_SCORE_RATIO } from "@/lib/scoreLimits";
+import { minScoreFor, DEFAULT_MIN_SCORE_PERCENT } from "@/lib/scoreLimits";
 import { GENDERS, GENDER_GROUP_LABELS, GENDER_ORDER, genderKey, sexRowClass, sexSortOrder, sexTag } from "@/lib/gender";
 
 import "../score-shake.css";
@@ -46,7 +46,7 @@ interface Score {
 export default function JudgeScorePage() {
   const params = useParams();
   const judgeId = params?.id;
-  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; separateTalent: boolean; hasTwoPhases: boolean; finalistsCount: number | null; tieBreakingStrategy?: string } | null>(null);
+  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; separateTalent: boolean; hasTwoPhases: boolean; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number } | null>(null);
   const [judge, setJudge] = useState<{ id: number; name: string; number: number; lockedPreliminary: boolean; lockedFinal: boolean } | null>(null);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [filteredContestants, setFilteredContestants] = useState<Contestant[]>([]);
@@ -547,10 +547,10 @@ export default function JudgeScorePage() {
           const val = scores[`${contestant.id}_${sub.id}`];
           if (val !== undefined && val !== "") {
             const num = parseFloat(val);
-            // A score below 70% of this criteria's weight is refused here as well,
+            // A score below the event's minimum share of this criteria's weight is refused here as well,
             // so a stale screen or a slow typist cannot slip under the floor.
-            if (!isNaN(num) && num < minScoreFor(sub.weight)) {
-              tooLow.push(`${contestant.name} - ${sub.name} (min ${minScoreFor(sub.weight).toFixed(2)})`);
+            if (!isNaN(num) && num < minScoreFor(sub.weight, event?.minScorePercent)) {
+              tooLow.push(`${contestant.name} - ${sub.name} (min ${minScoreFor(sub.weight, event?.minScorePercent).toFixed(2)})`);
               return;
             }
             payload.push({
@@ -563,7 +563,7 @@ export default function JudgeScorePage() {
       });
     });
     if (tooLow.length) {
-      toast.error(`Cannot submit, below the minimum of ${MIN_SCORE_RATIO * 100}%: ${tooLow.join(", ")}`, { position: "bottom-center" });
+      toast.error(`Cannot submit, below the minimum of ${event?.minScorePercent ?? DEFAULT_MIN_SCORE_PERCENT}%: ${tooLow.join(", ")}`, { position: "bottom-center" });
       return;
     }
     // Only send the current payload (visible/active scores)
@@ -617,19 +617,19 @@ export default function JudgeScorePage() {
     setScores(prev => ({ ...prev, [`${contestantId}_${subCriteriaId}`]: value }));
   };
 
-  // A score under 70% of its criteria's weight is shown in red while it is typed,
+  // A score under the event's minimum share of its criteria's weight is shown in red while it is typed,
   // then cleared when the judge leaves the field.
   const isUnderMin = (raw: string | undefined, weight: number | null | undefined) => {
     if (raw === undefined || raw === "") return false;
     const val = parseFloat(raw);
-    return !isNaN(val) && val < minScoreFor(weight);
+    return !isNaN(val) && val < minScoreFor(weight, event?.minScorePercent);
   };
 
   const handleScoreBlur = (contestantId: number, subCriteriaId: number, weight: number | null | undefined) => {
     const raw = scores[`${contestantId}_${subCriteriaId}`];
     if (isUnderMin(raw, weight)) {
       handleScoreChange(contestantId, subCriteriaId, "");
-      toast.error(`Minimum for this criteria is ${minScoreFor(weight).toFixed(2)} (70% of ${weight}%)`, { position: "bottom-center" });
+      toast.error(`Minimum for this criteria is ${minScoreFor(weight, event?.minScorePercent).toFixed(2)} (${event?.minScorePercent ?? DEFAULT_MIN_SCORE_PERCENT}% of ${weight}%)`, { position: "bottom-center" });
     }
   };
 

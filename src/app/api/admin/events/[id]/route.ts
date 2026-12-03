@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
+import { notifyJudgeViews } from "@/lib/realtimeNotify";
 
 const prisma = new PrismaClient();
 
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, finalistsCount, hasTwoPhases, tieBreakingStrategy } = await req.json();
+  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, finalistsCount, hasTwoPhases, tieBreakingStrategy, minScorePercent } = await req.json();
   const { id } = await params;
   if (!name || !date || !id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -34,9 +35,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       ...(separateTalent !== undefined && { separateTalent }),
       ...(finalistsCount !== undefined && { finalistsCount }),
       ...(hasTwoPhases !== undefined && { hasTwoPhases }),
-      ...(tieBreakingStrategy && { tieBreakingStrategy })
+      ...(tieBreakingStrategy && { tieBreakingStrategy }),
+      ...(minScorePercent !== undefined && {
+        minScorePercent: Math.max(1, Math.min(100, Number(minScorePercent) || 70)),
+      })
     },
   });
+
+  // A changed event setting (such as the minimum score percentage) must reach
+  // the judges already sitting on their scoring screens.
+  await notifyJudgeViews(req, event.id, "event");
+
   return NextResponse.json(event);
 }
 

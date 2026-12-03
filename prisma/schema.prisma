@@ -23,6 +23,7 @@ model Event {
   separateTalent Boolean  @default(false)
   finalistsCount Int       @default(0)
   tieBreakingStrategy TieBreakingStrategy @default(INCLUDE_TIES)
+  minScorePercent Int     @default(70) // Judges may never score below this share of a criteria's weight
   contestants Contestant[]
   judges      Judge[]
   criteria    Criteria[]

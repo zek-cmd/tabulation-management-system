@@ -7,7 +7,12 @@
 
 import type { NextRequest } from "next/server";
 
-export type AdminChangeType = "contestants" | "judges" | "criteria" | "scores";
+export type AdminChangeType =
+  | "contestants"
+  | "judges"
+  | "criteria"
+  | "scores"
+  | "event";
 
 function resolveOrigin(req?: NextRequest) {
   if (req) {

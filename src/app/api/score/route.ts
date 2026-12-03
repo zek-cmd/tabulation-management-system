@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Phase } from "@prisma/client";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
-import { minScoreFor, MIN_SCORE_RATIO } from "@/lib/scoreLimits";
+import { minScoreFor, DEFAULT_MIN_SCORE_PERCENT } from "@/lib/scoreLimits";
 
 // GET: Get all scores for a judge and event
 export async function GET(req: NextRequest) {
@@ -29,22 +29,29 @@ export async function POST(req: NextRequest) {
   if (!judgeId || !eventId || !Array.isArray(scores)) {
     return NextResponse.json({ error: "Missing or invalid data" }, { status: 400 });
   }
-  // Every saved value must be at least 70% of its own criteria's weight.
+  // Every saved value must be at least the event's minimum share of its own criteria's weight.
+  const eventSettings = await prisma.event.findUnique({
+    where: { id: Number(eventId) },
+    select: { minScorePercent: true },
+  });
+  const minPercent = eventSettings?.minScorePercent ?? DEFAULT_MIN_SCORE_PERCENT;
   const criteriaRows = await prisma.criteria.findMany({
     where: { id: { in: (scores as { subCriteriaId: number }[]).map(s => Number(s.subCriteriaId)) } },
     select: { id: true, name: true, weight: true },
   });
   const weightById = new Map(criteriaRows.map(c => [c.id, c.weight]));
+  const nameById = new Map(criteriaRows.map(c => [c.id, c.name]));
   const rejected: string[] = [];
   for (const s of scores as { subCriteriaId: number; value: number }[]) {
-    const min = minScoreFor(weightById.get(Number(s.subCriteriaId)) ?? 0);
+    const criteriaId = Number(s.subCriteriaId);
+    const min = minScoreFor(weightById.get(criteriaId) ?? 0, minPercent);
     if (Number(s.value) < min) {
-      rejected.push(`${weightById.get(Number(s.subCriteriaId)) ?? ""}% criteria needs at least ${min}`);
+      rejected.push(`${nameById.get(criteriaId) ?? "Criteria"} (${weightById.get(criteriaId) ?? 0}%) needs at least ${min}`);
     }
   }
   if (rejected.length) {
     return NextResponse.json(
-      { error: `Score below the ${MIN_SCORE_RATIO * 100}% minimum`, details: rejected },
+      { error: `Score below the ${minPercent}% minimum`, details: rejected },
       { status: 400 }
     );
   }
