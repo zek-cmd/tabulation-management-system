@@ -5,12 +5,22 @@ import { GENDERS, GENDER_GROUP_LABELS, GENDER_ORDER, genderKey, sexRowClass, sex
 
 import "../score-shake.css";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { connectJudgeSocket, disconnectJudgeSocket, joinEventRoom } from "@/lib/judgeSocket";
 import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { CheckCircle2, Moon, Sun } from "lucide-react";
 
@@ -60,6 +70,11 @@ export default function JudgeScorePage() {
   const [dataVersion, setDataVersion] = useState(0);
   // True while the "Scores submitted" overlay with its countdown ring is showing
   const [showSubmittedOverlay, setShowSubmittedOverlay] = useState(false);
+  // True while the "Are you sure?" dialog is open, waiting for the judge to press Yes
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  // The checked scores waiting for confirmation, kept here so Yes can send them
+  const pendingPayloadRef = useRef<{ contestantId: number; subCriteriaId: number; value: number }[]>([]);
 
   // The overlay hides itself after a few seconds; its ring animation is set to the same length.
   useEffect(() => {
@@ -566,30 +581,62 @@ export default function JudgeScorePage() {
       toast.error(`Cannot submit, below the minimum of ${event?.minScorePercent ?? DEFAULT_MIN_SCORE_PERCENT}%: ${tooLow.join(", ")}`, { position: "bottom-center" });
       return;
     }
-    // Only send the current payload (visible/active scores)
-    const res = await fetch(getApiUrl("/api/score"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        judgeId,
-        eventId: event?.id,
-        scores: payload,
-        phase: event?.currentPhase,
-      }),
-    });
-    if (res.ok) {
+    // Nothing is sent yet: the judge must confirm in the dialog, because the scores lock after.
+    pendingPayloadRef.current = payload;
+    setShowSubmitConfirm(true);
+  };
+
+  // Runs when the judge presses Yes: saves the scores, then locks this judge for the current phase.
+  // Only the admin can unlock it again, from the Scores tab.
+  const submitScores = async () => {
+    const payload = pendingPayloadRef.current;
+    setSubmitting(true);
+    try {
+      const res = await fetch(getApiUrl("/api/score"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          judgeId,
+          eventId: event?.id,
+          scores: payload,
+          phase: event?.currentPhase,
+        }),
+      });
+      if (!res.ok) {
+        let reason = "Failed to submit scores";
+        try {
+          const body = await res.json();
+          if (body?.error) {
+            reason = body.details?.length ? `${body.error}: ${body.details.join(", ")}` : body.error;
+          }
+        } catch { }
+        toast.error(reason, { position: "bottom-center" });
+        return;
+      }
       if (localStorageKey) localStorage.removeItem(localStorageKey);
+
+      // Lock the judge for this phase so the scores cannot be changed.
+      const lockField = event?.currentPhase === "FINAL" ? "lockedFinal" : "lockedPreliminary";
+      try {
+        const lockRes = await fetch(getApiUrl(`/api/admin/judges/${judgeId}`), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ [lockField]: true }),
+        });
+        if (lockRes.ok) {
+          const updated = await lockRes.json();
+          setJudge(prev => prev ? { ...prev, lockedPreliminary: updated.lockedPreliminary, lockedFinal: updated.lockedFinal } : prev);
+        } else {
+          toast.error("Scores saved, but the lock failed. Please tell the admin.", { position: "bottom-center" });
+        }
+      } catch {
+        toast.error("Scores saved, but the lock failed. Please tell the admin.", { position: "bottom-center" });
+      }
+
       // The submit confirmation is a centered overlay, not a toast.
       setShowSubmittedOverlay(true);
-    } else {
-      let reason = "Failed to submit scores";
-      try {
-        const body = await res.json();
-        if (body?.error) {
-          reason = body.details?.length ? `${body.error}: ${body.details.join(", ")}` : body.error;
-        }
-      } catch { }
-      toast.error(reason, { position: "bottom-center" });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -696,6 +743,25 @@ export default function JudgeScorePage() {
           </div>
         </div>
       )}
+      <AlertDialog open={showSubmitConfirm} onOpenChange={setShowSubmitConfirm}>
+        <AlertDialogContent className="z-[60] max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Scoring will be locked after you press <span className="font-semibold">Yes</span>.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={submitting}>No, go back</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={submitting}
+              onClick={() => { void submitScores(); }}
+            >
+              {submitting ? "Submitting..." : "Yes"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Card className="w-full max-w-7xl mx-auto p-4 flex flex-col gap-1 shadow-xl overflow-x-auto h-[95vh]">
         <div className="flex flex-row items-start justify-between w-full">
           <div className="flex-1 text-left text-base text-muted-foreground font-medium">
