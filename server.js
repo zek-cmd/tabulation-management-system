@@ -180,6 +180,35 @@ app.prepare().then(() => {
       }
     }
 
+    // Handle a single contestant's scores being cleared by the admin.
+    // The judge screen uses this to empty that row's fields right away, without
+    // touching what is typed for any other contestant. It is checked before the
+    // broader data-change route so the more specific URL wins.
+    if (req.url?.startsWith('/api/emit-contestant-reset/') || req.url?.startsWith('/tabulation/api/emit-contestant-reset/')) {
+      const cleanUrl = req.url.split('?')[0];
+      const urlParts = cleanUrl.split('/');
+      const isBasePath = cleanUrl.startsWith('/tabulation/');
+      const eventId = urlParts[isBasePath ? 4 : 3];
+      const judgeId = urlParts[isBasePath ? 5 : 4];
+      const contestantId = urlParts[isBasePath ? 6 : 5];
+      const phase = urlParts[isBasePath ? 7 : 6];
+
+      if (eventId && judgeId && contestantId && phase) {
+        console.log(`Emitting contestant reset from HTTP: eventId=${eventId}, judgeId=${judgeId}, contestantId=${contestantId}, phase=${phase}`);
+        io.to(`event-${eventId}`).emit('contestant-reset', {
+          eventId: parseInt(eventId),
+          judgeId: parseInt(judgeId),
+          contestantId: parseInt(contestantId),
+          phase,
+        });
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true }));
+      } else {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: 'Invalid parameters' }));
+      }
+    }
+
     // Handle data change emissions from API routes
     // (admin created / edited / deleted contestants, judges or criteria)
     if (req.url?.startsWith('/api/emit-data-change/') || req.url?.startsWith('/tabulation/api/emit-data-change/')) {

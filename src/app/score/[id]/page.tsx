@@ -80,6 +80,9 @@ export default function JudgeScorePage() {
   const pendingPayloadRef = useRef<{ contestantId: number; subCriteriaId: number; value: number }[]>([]);
   // Contestants this judge has already submitted for this phase; only their fields lock
   const [submittedIds, setSubmittedIds] = useState<Set<number>>(new Set());
+  // Contestants the admin cleared while this screen was open. Their boxes stay
+  // empty even if an older autosave still holds their old numbers.
+  const [resetIds, setResetIds] = useState<Set<number>>(new Set());
   // True once the judge has submitted every visible contestant, which locks the whole screen
   const [allSubmitted, setAllSubmitted] = useState(false);
   // The overlay hides itself after a few seconds; its ring animation is set to the same length.
@@ -326,12 +329,61 @@ export default function JudgeScorePage() {
       setDataVersion(v => v + 1);
     };
 
+    // The admin cleared ONE contestant's scores: empty just that row here, so the
+    // judge can score it again from scratch without touching any other contestant.
+    const handleContestantReset = (data: {
+      eventId: number;
+      judgeId: number;
+      contestantId: number;
+      phase: string;
+    }) => {
+      if (!data) return;
+      // This event carries the reset, so pull fresh scores and submissions too.
+      setDataVersion(v => v + 1);
+      // Other judges' resets are none of this screen's business.
+      if (judgeId && Number(judgeId) !== Number(data.judgeId)) return;
+      if (event?.id && Number(data.eventId) !== Number(event.id)) return;
+
+      const clearedId = Number(data.contestantId);
+
+      // Empty that contestant's boxes and free the row from the lock.
+      setScores(prev => {
+        const next = { ...prev };
+        Object.keys(next).forEach(key => {
+          if (key.startsWith(`${clearedId}_`)) delete next[key];
+        });
+        return next;
+      });
+      setSubmittedIds(prev => {
+        if (!prev.has(clearedId)) return prev;
+        const next = new Set(prev);
+        next.delete(clearedId);
+        return next;
+      });
+      // Known before any autosave is read back, so the old numbers cannot return.
+      setResetIds(prev => {
+        if (prev.has(clearedId)) return prev;
+        const next = new Set(prev);
+        next.add(clearedId);
+        return next;
+      });
+
+      const name = contestants.find(c => c.id === clearedId)?.name;
+      toast.info(
+        name
+          ? `The admin cleared the scores for ${name}. You can score this contestant again.`
+          : "The admin cleared the scores for a contestant. You can score them again.",
+        { position: "bottom-center" }
+      );
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('connecting', handleConnecting);
     socket.on('phase-changed', handlePhaseChanged);
     socket.on('judge-lock-changed', handleJudgeLockChanged);
     socket.on('data-changed', handleDataChanged);
+    socket.on('contestant-reset', handleContestantReset);
 
     // Check if socket is already connected when we set up listeners
     if (socket.connected) {
@@ -347,8 +399,9 @@ export default function JudgeScorePage() {
       socket.off('phase-changed', handlePhaseChanged);
       socket.off('judge-lock-changed', handleJudgeLockChanged);
       socket.off('data-changed', handleDataChanged);
+      socket.off('contestant-reset', handleContestantReset);
     };
-  }, [event?.id, judgeId, handleConnect, handleDisconnect, handleConnecting]);
+  }, [event?.id, judgeId, handleConnect, handleDisconnect, handleConnecting, contestants]);
 
   // Safety net: if the live connection drops, still pick up admin changes
   // by asking the server again every few seconds until it is back.
@@ -463,8 +516,18 @@ export default function JudgeScorePage() {
         data.forEach((s: { contestantId: number; criteriaId: number; value: number }) => {
           prefill[`${s.contestantId}_${s.criteriaId}`] = s.value.toString();
         });
-        // Merge instead of replace: unsaved typing on other contestants survives an admin change
-        setScores(prev => ({ ...prev, ...prefill }));
+        // Merge instead of replace: unsaved typing on other contestants survives an admin change.
+        // A contestant the admin cleared keeps no numbers at all, not even from the server.
+        setScores(prev => {
+          const next = { ...prev, ...prefill };
+          if (resetIds.size) {
+            Object.keys(next).forEach(key => {
+              const contestantId = Number(key.split("_")[0]);
+              if (resetIds.has(contestantId)) delete next[key];
+            });
+          }
+          return next;
+        });
       }
 
       // Which contestants were already submitted: their fields open locked.
@@ -478,7 +541,7 @@ export default function JudgeScorePage() {
     }
     fetchScores();
     // Only run when judgeId, event, or phase changes
-  }, [judgeId, event?.id, event?.currentPhase, dataVersion]);
+  }, [judgeId, event?.id, event?.currentPhase, dataVersion, resetIds]);
 
   // Check for admin-encoded talent scores when event has separateTalent enabled
   useEffect(() => {
@@ -560,11 +623,21 @@ export default function JudgeScorePage() {
     }
   }, [localStorageKey]);
 
-  // Autosave scores to localStorage whenever they change
+  // Autosave scores to localStorage whenever they change.
+  // A contestant the admin cleared never reaches the draft, so a page reload
+  // cannot bring their old numbers back either.
   useEffect(() => {
     if (!localStorageKey) return;
-    localStorage.setItem(localStorageKey, JSON.stringify(scores));
-  }, [scores, localStorageKey]);
+    if (!resetIds.size) {
+      localStorage.setItem(localStorageKey, JSON.stringify(scores));
+      return;
+    }
+    const kept: Record<string, string> = {};
+    Object.entries(scores).forEach(([key, value]) => {
+      if (!resetIds.has(Number(key.split("_")[0]))) kept[key] = value;
+    });
+    localStorage.setItem(localStorageKey, JSON.stringify(kept));
+  }, [scores, localStorageKey, resetIds]);
 
   // Clear autosave on successful submit
   // Builds the score list for ONE contestant and opens the confirmation dialog.
@@ -655,6 +728,13 @@ export default function JudgeScorePage() {
 
       // Only this contestant's scores left the local draft
       setSubmittedIds(prev => new Set(prev).add(contestant.id));
+      // Once the contestant is scored and submitted again, they are no longer "cleared".
+      setResetIds(prev => {
+        if (!prev.has(contestant.id)) return prev;
+        const next = new Set(prev);
+        next.delete(contestant.id);
+        return next;
+      });
       if (localStorageKey) {
         try {
           const raw = localStorage.getItem(localStorageKey);
