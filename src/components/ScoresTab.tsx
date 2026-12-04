@@ -86,9 +86,9 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
                     Select Finalists
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-4xl w-[80vw] max-h-[85vh] overflow-hidden">
+                <DialogContent className="w-full max-w-4xl flex flex-col overflow-hidden">
                   <DialogTitle>Select Finalists</DialogTitle>
-                  <div className="overflow-hidden" style={{ height: 'calc(85vh - 120px)' }}>
+                  <div className="min-h-0">
                     {event && <FinalistSelectionTab event={event} onSuccess={() => {
                       setFinalistDialogOpen(false);
                       if (onTieStatusChange) onTieStatusChange();
@@ -141,9 +141,10 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
                     checked={selectedViewPhase === "PRELIMINARY" ? judge.lockedPreliminary : judge.lockedFinal}
                     onCheckedChange={(checked) => onJudgeLockToggle(judge.id, checked, selectedViewPhase)}
                     className="mr-2"
+                    title="Closes this judge's whole sheet. Contestants they already submitted stay locked - reopen one from Raw Scores."
                   />
                   <span className="text-xs mr-4 w-16 text-center hidden md:inline">
-                    {selectedViewPhase === "PRELIMINARY" ? (judge.lockedPreliminary ? "Locked" : "Unlocked") : (judge.lockedFinal ? "Locked" : "Unlocked")}
+                    {selectedViewPhase === "PRELIMINARY" ? (judge.lockedPreliminary ? "Sheet locked" : "Sheet open") : (judge.lockedFinal ? "Sheet locked" : "Sheet open")}
                   </span>
 
                   <Button

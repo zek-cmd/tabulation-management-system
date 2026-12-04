@@ -14,6 +14,8 @@ import { Toaster } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { GENDERS } from "@/lib/gender";
 import { RawScoresTable } from "@/components/RawScoresTable";
+import { SubmittedScoresUnlock } from "@/components/SubmittedScoresUnlock";
+import { useRealtimeData } from "@/lib/useRealtimeData";
 import { ContestantsTab } from "@/components/ContestantsTab";
 import { JudgesTab } from "@/components/JudgesTab";
 import { CriteriaTab } from "@/components/CriteriaTab";
@@ -65,6 +67,9 @@ export default function EventDetailsPage() {
   const [selectedPhase, setSelectedPhase] = useState<string>("PRELIMINARY");
   const [selectedJudge, setSelectedJudge] = useState<Judge | null>(null);
   const [rawDialogOpen, setRawDialogOpen] = useState(false);
+  // Grows whenever a judge saves or submits a score, so the open raw-score
+  // dialog pulls the fresh list and the Unlock button appears right away.
+  const realtimeVersion = useRealtimeData(id ? Number(id) : null);
 
   // Categories state
   const [categoriesLoading, setCategoriesLoading] = useState(false);
@@ -500,7 +505,7 @@ export default function EventDetailsPage() {
 
             <Dialog open={rawDialogOpen} onOpenChange={setRawDialogOpen}>
               <DialogContent
-                className="w-[95vw] max-w-none sm:max-w-4xl max-h-[90vh] flex flex-col"
+                className="w-full max-w-none sm:max-w-4xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col"
               >
                 <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                   <DialogTitle className="text-lg">
@@ -508,8 +513,17 @@ export default function EventDetailsPage() {
                   </DialogTitle>
                 </DialogHeader>
                 {selectedJudge && (
-                  <div className="flex-1 overflow-y-auto py-4">
+                  <div className="flex-1 overflow-y-auto py-4 space-y-4">
                     <RawScoresTable judgeId={selectedJudge.id} eventId={parseInt(Array.isArray(id) ? id[0] : id!)} phase={selectedPhase} />
+                    <div className="border-t pt-3">
+                      <SubmittedScoresUnlock
+                        judgeId={selectedJudge.id}
+                        judgeName={selectedJudge.name}
+                        eventId={parseInt(Array.isArray(id) ? id[0] : id!)}
+                        phase={selectedPhase}
+                        refreshKey={realtimeVersion}
+                      />
+                    </div>
                   </div>
                 )}
               </DialogContent>

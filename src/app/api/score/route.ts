@@ -22,12 +22,37 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(scores);
 }
 
-// POST: Save judge scores for contestants and sub-criteria
+// POST: Save judge scores. When a contestantId is sent, only that contestant's
+// scores are replaced and that contestant is marked as submitted (locked).
 export async function POST(req: NextRequest) {
-  const { judgeId, eventId, scores, phase } = await req.json();
+  const { judgeId, eventId, contestantId, scores, phase } = await req.json();
   const scorePhase = phase || "PRELIMINARY";
   if (!judgeId || !eventId || !Array.isArray(scores)) {
     return NextResponse.json({ error: "Missing or invalid data" }, { status: 400 });
+  }
+  if (contestantId && scores.some((s: { contestantId: number }) => Number(s.contestantId) !== Number(contestantId))) {
+    return NextResponse.json(
+      { error: "All scores must belong to the contestant being submitted" },
+      { status: 400 }
+    );
+  }
+  // A contestant already submitted is locked: only the admin can reopen them.
+  // Without this, a stale screen could overwrite a locked score.
+  if (contestantId) {
+    const alreadySubmitted = await prisma.scoreSubmission.findFirst({
+      where: {
+        judgeId: Number(judgeId),
+        contestantId: Number(contestantId),
+        phase: scorePhase as Phase,
+      },
+      select: { id: true },
+    });
+    if (alreadySubmitted) {
+      return NextResponse.json(
+        { error: "This contestant's scores are already submitted and locked. Ask the admin to unlock it." },
+        { status: 400 }
+      );
+    }
   }
   // Every saved value must be at least the event's minimum share of its own criteria's weight.
   const eventSettings = await prisma.event.findUnique({
@@ -60,6 +85,8 @@ export async function POST(req: NextRequest) {
       judgeId: Number(judgeId),
       eventId: Number(eventId),
       phase: scorePhase as Phase,
+      // Submitting one contestant must never wipe the others
+      ...(contestantId ? { contestantId: Number(contestantId) } : {}),
     },
   });
   // Create new scores
@@ -73,6 +100,26 @@ export async function POST(req: NextRequest) {
       phase: scorePhase as Phase,
     })),
   });
+  // Remember that this contestant is done, which is what locks their row on the judge screen.
+  if (contestantId) {
+    await prisma.scoreSubmission.upsert({
+      where: {
+        judgeId_contestantId_phase: {
+          judgeId: Number(judgeId),
+          contestantId: Number(contestantId),
+          phase: scorePhase as Phase,
+        },
+      },
+      update: { submittedAt: new Date() },
+      create: {
+        judgeId: Number(judgeId),
+        contestantId: Number(contestantId),
+        eventId: Number(eventId),
+        phase: scorePhase as Phase,
+      },
+    });
+  }
+
   // Tell the admin screens (and the other judges) that scores just changed.
   await notifyJudgeViews(req, eventId, "scores");
 

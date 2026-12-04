@@ -67,6 +67,14 @@ export async function PATCH(req: NextRequest, { params }: { params: RouteParams 
       data: updates,
     });
 
+    // Changing this judge's lock only opens or closes their sheet. Contestants they
+    // already submitted stay locked, one by one: reopening a single row is done from
+    // Raw Scores with that contestant's own Unlock button, so no other contestant
+    // is touched. Deleting every submission here used to reopen the whole phase.
+    if (updates.lockedPreliminary === false || updates.lockedFinal === false) {
+      await notifyJudgeViews(req, judge.eventId, "scores");
+    }
+
     // Emit real-time update for lock changes
     if (updates.lockedPreliminary !== undefined || updates.lockedFinal !== undefined) {
       // Get the judge with event info

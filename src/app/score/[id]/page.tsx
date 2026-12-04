@@ -5,7 +5,7 @@ import { GENDERS, GENDER_GROUP_LABELS, GENDER_ORDER, genderKey, sexRowClass, sex
 
 import "../score-shake.css";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { Fragment, useEffect, useState, useCallback, useRef } from "react";
 import { connectJudgeSocket, disconnectJudgeSocket, joinEventRoom } from "@/lib/judgeSocket";
 import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
@@ -38,6 +38,7 @@ interface Contestant {
 interface Criteria {
   id: number;
   name: string;
+  weight?: number | null;
   subCriterias: SubCriteria[];
 }
 
@@ -73,9 +74,14 @@ export default function JudgeScorePage() {
   // True while the "Are you sure?" dialog is open, waiting for the judge to press Yes
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  // The checked scores waiting for confirmation, kept here so Yes can send them
+  // The contestant being submitted, shown in the confirmation dialog
+  const [pendingContestant, setPendingContestant] = useState<Contestant | null>(null);
+  // The scores waiting for confirmation, kept here so Yes can send them
   const pendingPayloadRef = useRef<{ contestantId: number; subCriteriaId: number; value: number }[]>([]);
-
+  // Contestants this judge has already submitted for this phase; only their fields lock
+  const [submittedIds, setSubmittedIds] = useState<Set<number>>(new Set());
+  // True once the judge has submitted every visible contestant, which locks the whole screen
+  const [allSubmitted, setAllSubmitted] = useState(false);
   // The overlay hides itself after a few seconds; its ring animation is set to the same length.
   useEffect(() => {
     if (!showSubmittedOverlay) return;
@@ -457,12 +463,22 @@ export default function JudgeScorePage() {
         data.forEach((s: { contestantId: number; criteriaId: number; value: number }) => {
           prefill[`${s.contestantId}_${s.criteriaId}`] = s.value.toString();
         });
-        setScores(prefill);
+        // Merge instead of replace: unsaved typing on other contestants survives an admin change
+        setScores(prev => ({ ...prev, ...prefill }));
+      }
+
+      // Which contestants were already submitted: their fields open locked.
+      const subsRes = await fetch(getApiUrl(`/api/score/submissions?judgeId=${judgeId}&eventId=${event.id}&phase=${event.currentPhase}`));
+      if (subsRes.ok) {
+        const subs = await subsRes.json();
+        if (Array.isArray(subs)) {
+          setSubmittedIds(new Set(subs.map((s: { contestantId: number }) => s.contestantId)));
+        }
       }
     }
     fetchScores();
     // Only run when judgeId, event, or phase changes
-  }, [judgeId, event?.id, event?.currentPhase]);
+  }, [judgeId, event?.id, event?.currentPhase, dataVersion]);
 
   // Check for admin-encoded talent scores when event has separateTalent enabled
   useEffect(() => {
@@ -551,45 +567,67 @@ export default function JudgeScorePage() {
   }, [scores, localStorageKey]);
 
   // Clear autosave on successful submit
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Builds the score list for ONE contestant and opens the confirmation dialog.
+  // The judge is never asked to fill the whole sheet before submitting.
+  const handleSubmit = (contestant: Contestant) => {
+    if (isContestantLocked(contestant.id) || isJudgeLocked() || allSubmitted) return;
     const payload: { contestantId: number; subCriteriaId: number; value: number }[] = [];
+    const missing: string[] = [];
     const tooLow: string[] = [];
     mainGroups.forEach(main => {
       main.subCriterias.forEach(sub => {
-        contestants.forEach(contestant => {
-          // Only include scores for visible contestants and sub-criteria
-          const val = scores[`${contestant.id}_${sub.id}`];
-          if (val !== undefined && val !== "") {
-            const num = parseFloat(val);
-            // A score below the event's minimum share of this criteria's weight is refused here as well,
-            // so a stale screen or a slow typist cannot slip under the floor.
-            if (!isNaN(num) && num < minScoreFor(sub.weight, event?.minScorePercent)) {
-              tooLow.push(`${contestant.name} - ${sub.name} (min ${minScoreFor(sub.weight, event?.minScorePercent).toFixed(2)})`);
-              return;
-            }
-            payload.push({
-              contestantId: contestant.id,
-              subCriteriaId: sub.id,
-              value: num,
-            });
-          }
+        // Fields the judge does not fill in are not required: auto ones are set for them,
+        // and one the admin already encoded is not theirs to type.
+        if (sub.autoAssignToAllContestants || adminEncodedTalentCriteria.has(sub.id)) return;
+        const val = scores[`${contestant.id}_${sub.id}`];
+        if (val === undefined || val === "") {
+          missing.push(sub.name);
+          return;
+        }
+        const num = parseFloat(val);
+        if (isNaN(num)) {
+          missing.push(sub.name);
+          return;
+        }
+        // A score below the event's minimum share of this criteria's weight is refused here as well,
+        // so a stale screen or a slow typist cannot slip under the floor.
+        if (num < minScoreFor(sub.weight, event?.minScorePercent)) {
+          tooLow.push(`${sub.name} (min ${minScoreFor(sub.weight, event?.minScorePercent).toFixed(2)})`);
+          return;
+        }
+        payload.push({
+          contestantId: contestant.id,
+          subCriteriaId: sub.id,
+          value: num,
         });
       });
     });
+    if (missing.length) {
+      toast.error(`Fill in every score for ${contestant.name} first: ${missing.join(", ")}`, { position: "bottom-center" });
+      return;
+    }
     if (tooLow.length) {
       toast.error(`Cannot submit, below the minimum of ${event?.minScorePercent ?? DEFAULT_MIN_SCORE_PERCENT}%: ${tooLow.join(", ")}`, { position: "bottom-center" });
       return;
     }
-    // Nothing is sent yet: the judge must confirm in the dialog, because the scores lock after.
+    if (!payload.length) {
+      toast.error(`There is nothing to submit for ${contestant.name}.`, { position: "bottom-center" });
+      return;
+    }
+    // Nothing is sent yet: the judge must confirm in the dialog, because that contestant locks after.
     pendingPayloadRef.current = payload;
+    setPendingContestant(contestant);
     setShowSubmitConfirm(true);
   };
 
-  // Runs when the judge presses Yes: saves the scores, then locks this judge for the current phase.
-  // Only the admin can unlock it again, from the Scores tab.
+  // Runs when the judge presses Yes: saves this one contestant's scores and locks that row.
+  // Submitted scores cannot be changed again - only the admin can reopen that one
+  // contestant (Raw Scores > that contestant's Unlock button). Other contestants
+  // are never affected and stay editable.
   const submitScores = async () => {
     const payload = pendingPayloadRef.current;
+    const contestant = pendingContestant;
+    if (!contestant || !payload.length) return;
     setSubmitting(true);
     try {
       const res = await fetch(getApiUrl("/api/score"), {
@@ -598,6 +636,7 @@ export default function JudgeScorePage() {
         body: JSON.stringify({
           judgeId,
           eventId: event?.id,
+          contestantId: contestant.id,
           scores: payload,
           phase: event?.currentPhase,
         }),
@@ -613,25 +652,21 @@ export default function JudgeScorePage() {
         toast.error(reason, { position: "bottom-center" });
         return;
       }
-      if (localStorageKey) localStorage.removeItem(localStorageKey);
 
-      // Lock the judge for this phase so the scores cannot be changed.
-      const lockField = event?.currentPhase === "FINAL" ? "lockedFinal" : "lockedPreliminary";
-      try {
-        const lockRes = await fetch(getApiUrl(`/api/admin/judges/${judgeId}`), {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ [lockField]: true }),
-        });
-        if (lockRes.ok) {
-          const updated = await lockRes.json();
-          setJudge(prev => prev ? { ...prev, lockedPreliminary: updated.lockedPreliminary, lockedFinal: updated.lockedFinal } : prev);
-        } else {
-          toast.error("Scores saved, but the lock failed. Please tell the admin.", { position: "bottom-center" });
-        }
-      } catch {
-        toast.error("Scores saved, but the lock failed. Please tell the admin.", { position: "bottom-center" });
+      // Only this contestant's scores left the local draft
+      setSubmittedIds(prev => new Set(prev).add(contestant.id));
+      if (localStorageKey) {
+        try {
+          const raw = localStorage.getItem(localStorageKey);
+          const draft = raw ? JSON.parse(raw) : {};
+          Object.keys(draft).forEach(key => {
+            if (key.startsWith(`${contestant.id}_`)) delete draft[key];
+          });
+          localStorage.setItem(localStorageKey, JSON.stringify(draft));
+        } catch { }
       }
+      setPendingContestant(null);
+      pendingPayloadRef.current = [];
 
       // The submit confirmation is a centered overlay, not a toast.
       setShowSubmittedOverlay(true);
@@ -639,6 +674,17 @@ export default function JudgeScorePage() {
       setSubmitting(false);
     }
   };
+
+  // When every visible contestant has been submitted the sheet is closed for good.
+  // This must stay above the early returns below: a hook may never sit after a
+  // conditional return, or React sees a different hook order on each render.
+  useEffect(() => {
+    if (!filteredContestants.length) {
+      setAllSubmitted(false);
+      return;
+    }
+    setAllSubmitted(filteredContestants.every(c => submittedIds.has(c.id)));
+  }, [filteredContestants, submittedIds]);
 
   // Remove unused allSubCriterias and fix variable scoping
   // mainGroups and contestants are defined in the render scope
@@ -652,12 +698,39 @@ export default function JudgeScorePage() {
   }
 
   // Group sub-criteria by main criteria for table columns
+  // A main criteria's percentage is the one the admin typed on it; only when
+  // none was set does it fall back to the sum of its own sub-criteria.
+  const mainWeightOf = (main: Criteria): number => {
+    if (typeof main.weight === "number" && main.weight > 0) return main.weight;
+    return main.subCriterias.reduce((sum, s) => sum + (s.weight || 0), 0);
+  };
+
   const mainGroups = criteria.map(main => ({
     id: main.id,
     name: main.name,
-    totalWeight: main.subCriterias.reduce((sum, s) => sum + (s.weight || 0), 0),
+    totalWeight: mainWeightOf(main),
     subCriterias: main.subCriterias,
   }));
+
+  // Weighted score, worked out the same way the results page does it: the points the
+  // judge gives inside one main criteria are multiplied by that criteria's share of
+  // the 100%. A criteria worth 40% can therefore add at most 40 to the final score,
+  // however many sub-criteria sit inside it.
+  const totalMainWeight = mainGroups.reduce((sum, main) => sum + main.totalWeight, 0);
+  const shareOfMain = (main: { totalWeight: number }) =>
+    totalMainWeight > 0 ? main.totalWeight / totalMainWeight : 0;
+  // The points this judge typed inside one main criteria (its sub-criteria added up)
+  const pointsInMain = (contestantId: number, main: { subCriterias: SubCriteria[] }) =>
+    main.subCriterias.reduce((sum, sub) => {
+      const val = parseFloat(scores[`${contestantId}_${sub.id}`] || "0");
+      return sum + (isNaN(val) ? 0 : val);
+    }, 0);
+  // What one main criteria adds to the weighted score
+  const weightedInMain = (contestantId: number, main: { totalWeight: number; subCriterias: SubCriteria[] }) =>
+    pointsInMain(contestantId, main) * shareOfMain(main);
+  // The contestant's weighted score from this judge, out of 100 when the weights add up to 100
+  const weightedTotal = (contestantId: number) =>
+    mainGroups.reduce((sum, main) => sum + weightedInMain(contestantId, main), 0);
 
   // Add back handleScoreChange for input fields
   const handleScoreChange = (contestantId: number, subCriteriaId: number, value: string) => {
@@ -685,6 +758,11 @@ export default function JudgeScorePage() {
     if (!judge || !event) return false;
     return event.currentPhase === 'PRELIMINARY' ? judge.lockedPreliminary : judge.lockedFinal;
   };
+
+  // A contestant's fields are locked once this judge submitted them.
+  // That is the only thing they lock, so the rest of the list stays open.
+  const isContestantLocked = (contestantId: number) =>
+    submittedIds.has(contestantId);
 
   // Logout handler
   const handleLogout = async () => {
@@ -746,9 +824,12 @@ export default function JudgeScorePage() {
       <AlertDialog open={showSubmitConfirm} onOpenChange={setShowSubmitConfirm}>
         <AlertDialogContent className="z-[60] max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogTitle>Submit score for {pendingContestant?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Scoring will be locked after you press <span className="font-semibold">Yes</span>.
+              {pendingContestant ? `#${pendingContestant.number} - ${pendingContestant.name}` : ""}
+              <br />
+              Their scores will be saved and locked after you press <span className="font-semibold">Yes</span>.{" "}
+              Changes are not allowed after.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -808,11 +889,14 @@ export default function JudgeScorePage() {
             <Button variant="outline" onClick={handleLogout}>Logout</Button>
           </div>
         </div>
-        {isJudgeLocked() && (
-          <div className="text-center text-destructive font-semibold text-lg">Your scores are locked and cannot be modified.</div>
+        {allSubmitted && (
+          <div className="text-center text-destructive font-semibold text-lg">All contestants have been submitted. Your scores are locked and cannot be modified.</div>
         )}
-        <form onSubmit={handleSubmit} className="flex flex-col gap-2 flex-1 min-h-0">
-          <div className="flex-1 min-h-0 overflow-y-auto border rounded-md">
+        <form
+          onSubmit={(e) => e.preventDefault()}
+          className="flex flex-col gap-2 flex-1 min-h-0"
+        >
+          <div className="flex-1 min-h-0 overflow-auto border rounded-md">
             <table className="min-w-full border-separate" style={{ borderSpacing: 0 }}>
               <thead className="sticky top-0 bg-background z-10">
                 <tr>
@@ -828,19 +912,23 @@ export default function JudgeScorePage() {
                     </th>
                   ))}
                   <th className="border-b-2 border-muted p-2 text-center align-bottom" rowSpan={2}>Total Score</th>
+                  <th className="border-b-2 border-muted p-2 text-center align-bottom" rowSpan={2}>Weighted Score</th>
+                  <th className="border-b-2 border-muted p-2 text-center align-bottom" rowSpan={2}>Submit</th>
                 </tr>
                 <tr>
                   {mainGroups.map((main, mainIdx) => (
-                    main.subCriterias.map((sub, subIdx) => (
-                      <th
-                        key={sub.id}
-                        className={["border-b-2 border-muted p-2 text-center font-normal", (mainIdx === 0 && subIdx === 0) ? "border-l-2 border-muted" : "", (mainIdx === mainGroups.length - 1 && subIdx === main.subCriterias.length - 1) ? "border-r-2 border-muted" : "", mainIdx !== 0 && subIdx === 0 ? "border-l-2 border-muted" : ""].join(" ")}
-                      >
-                        {sub.name}<br />
-                        <span className="text-xs text-muted-foreground">({sub.weight}%)</span>
-                        {sub.autoAssignToAllContestants && <span className="text-xs text-primary"> (Auto)</span>}
-                      </th>
-                    ))
+                    <Fragment key={main.id}>
+                      {main.subCriterias.map((sub, subIdx) => (
+                        <th
+                          key={sub.id}
+                          className={["border-b-2 border-muted p-2 text-center font-normal", (mainIdx === 0 && subIdx === 0) ? "border-l-2 border-muted" : "", mainIdx !== 0 && subIdx === 0 ? "border-l-2 border-muted" : ""].join(" ")}
+                        >
+                          {sub.name}<br />
+                          <span className="text-xs text-muted-foreground">({sub.weight}%)</span>
+                          {sub.autoAssignToAllContestants && <span className="text-xs text-primary"> (Auto)</span>}
+                        </th>
+                      ))}
+                    </Fragment>
                   ))}
                 </tr>
               </thead>
@@ -883,7 +971,8 @@ export default function JudgeScorePage() {
                             {contestant.grade && <div className="text-sm leading-snug text-muted-foreground/80 whitespace-normal italic">{contestant.grade}</div>}
                           </td>
                           {mainGroups.map((main, mainIdx) => (
-                            main.subCriterias.map((sub, subIdx) => (
+                            <Fragment key={main.id}>
+                            {main.subCriterias.map((sub, subIdx) => (
                               <td
                                 key={sub.id}
                                 className={["border-b-2 border-muted p-1 text-center", (mainIdx === 0 && subIdx === 0) ? "border-l-2 border-muted" : "", (mainIdx === mainGroups.length - 1 && subIdx === main.subCriterias.length - 1) ? "border-r-2 border-muted" : "", mainIdx !== 0 && subIdx === 0 ? "border-l-2 border-muted" : ""].join(" ")}
@@ -909,12 +998,31 @@ export default function JudgeScorePage() {
                                     handleScoreChange(contestant.id, sub.id, v);
                                   }}
                                   required={!sub.autoAssignToAllContestants}
-                                  disabled={sub.autoAssignToAllContestants || isJudgeLocked() || adminEncodedTalentCriteria.has(sub.id)}
+                                  disabled={sub.autoAssignToAllContestants || isJudgeLocked() || allSubmitted || isContestantLocked(contestant.id) || adminEncodedTalentCriteria.has(sub.id)}
                                 />
                               </td>
-                            ))
+                            ))}
+                            </Fragment>
                           ))}
                           <td className="border-b-2 border-muted p-1 text-center font-bold text-xs">{total.toFixed(2)}</td>
+                          <td className="border-b-2 border-muted p-1 text-center font-bold text-xs text-primary">{weightedTotal(contestant.id).toFixed(2)}</td>
+                          <td className="border-b-2 border-muted p-1 text-center whitespace-nowrap">
+                            {submittedIds.has(contestant.id) ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-600">
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Submitted
+                              </span>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 px-2 text-[11px]"
+                                onClick={() => handleSubmit(contestant)}
+                                disabled={submitting || allSubmitted || isJudgeLocked()}
+                              >
+                                Submit
+                              </Button>
+                            )}
+                          </td>
                         </tr>
                       );
                     });
@@ -941,7 +1049,7 @@ export default function JudgeScorePage() {
                     rows.push(
                       <tr key={`header-${gender}`} className="bg-muted/50">
                         <td
-                          colSpan={1 + mainGroups.reduce((sum, main) => sum + main.subCriterias.length, 0) + 1}
+                          colSpan={1 + mainGroups.reduce((sum, main) => sum + main.subCriterias.length, 0) + 3}
                           className="border-b-2 border-muted p-3 text-center font-bold text-sm"
                         >
                           {genderLabels[gender as keyof typeof genderLabels]}
@@ -971,7 +1079,8 @@ export default function JudgeScorePage() {
                             {contestant.grade && <div className="text-sm leading-snug text-muted-foreground/80 whitespace-normal italic">{contestant.grade}</div>}
                           </td>
                           {mainGroups.map((main, mainIdx) => (
-                            main.subCriterias.map((sub, subIdx) => (
+                            <Fragment key={main.id}>
+                            {main.subCriterias.map((sub, subIdx) => (
                               <td
                                 key={sub.id}
                                 className={["border-b-2 border-muted p-1 text-center", (mainIdx === 0 && subIdx === 0) ? "border-l-2 border-muted" : "", (mainIdx === mainGroups.length - 1 && subIdx === main.subCriterias.length - 1) ? "border-r-2 border-muted" : "", mainIdx !== 0 && subIdx === 0 ? "border-l-2 border-muted" : ""].join(" ")}
@@ -997,12 +1106,31 @@ export default function JudgeScorePage() {
                                     handleScoreChange(contestant.id, sub.id, v);
                                   }}
                                   required={!sub.autoAssignToAllContestants}
-                                  disabled={sub.autoAssignToAllContestants || isJudgeLocked() || adminEncodedTalentCriteria.has(sub.id)}
+                                  disabled={sub.autoAssignToAllContestants || isJudgeLocked() || allSubmitted || isContestantLocked(contestant.id) || adminEncodedTalentCriteria.has(sub.id)}
                                 />
                               </td>
-                            ))
+                            ))}
+                            </Fragment>
                           ))}
                           <td className="border-b-2 border-muted p-1 text-center font-bold text-xs">{total.toFixed(2)}</td>
+                          <td className="border-b-2 border-muted p-1 text-center font-bold text-xs text-primary">{weightedTotal(contestant.id).toFixed(2)}</td>
+                          <td className="border-b-2 border-muted p-1 text-center whitespace-nowrap">
+                            {submittedIds.has(contestant.id) ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-600">
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Submitted
+                              </span>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 px-2 text-[11px]"
+                                onClick={() => handleSubmit(contestant)}
+                                disabled={submitting || allSubmitted || isJudgeLocked()}
+                              >
+                                Submit
+                              </Button>
+                            )}
+                          </td>
                         </tr>
                       );
                     });
@@ -1013,7 +1141,9 @@ export default function JudgeScorePage() {
               </tbody>
             </table>
           </div>
-          <Button type="submit" className="self-end" disabled={isJudgeLocked()}>Submit Scores</Button>
+          <p className="self-end text-xs text-muted-foreground">
+            Scores are submitted one contestant at a time with the <span className="font-semibold">Submit</span> button on their row.
+          </p>
         </form>
       </Card>
     </div>

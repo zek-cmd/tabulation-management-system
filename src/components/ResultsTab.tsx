@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -186,14 +186,14 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
                           </Button>
                         </DialogTrigger>
                         {!!categoryDialogs[cat.identifier] && (
-                          <DialogContent className="w-[95vw] max-w-none sm:max-w-4xl max-h-[90vh] flex flex-col">
+                          <DialogContent className="w-full max-w-none sm:max-w-4xl flex flex-col">
                             <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                               <div className="flex items-center gap-2">
                                 <Icon className={`w-5 h-5 ${iconInfo.color}`} />
                                 <DialogTitle>{cat.name}</DialogTitle>
                               </div>
                             </DialogHeader>
-                            <div className="flex-1 overflow-y-auto py-4">
+                            <div className="flex-1 min-h-0 overflow-y-auto py-4">
                               {categoryLoading[cat.identifier] ? (
                                 <div className="py-4 text-center text-muted-foreground">Loading...</div>
                               ) : categoryError[cat.identifier] ? (
@@ -257,7 +257,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
                       </Button>
                     </DialogTrigger>
                     <DialogContent
-                      className="w-[95vw] max-w-none sm:max-w-4xl max-h-[90vh] flex flex-col"
+                      className="w-full max-w-none sm:max-w-4xl flex flex-col"
                     >
                       <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                         <div className="flex items-center gap-2">
@@ -265,7 +265,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
                           <DialogTitle>Rank per Judge</DialogTitle>
                         </div>
                       </DialogHeader>
-                      <div className="flex-1 overflow-y-auto py-4">
+                      <div className="flex-1 min-h-0 overflow-y-auto py-4">
                         <RankPerJudgeTable eventId={parseInt(Array.isArray(eventId) ? eventId[0] : eventId!)} phase={selectedViewPhase} eventSettings={event} />
                       </div>
                       <DialogFooter>
@@ -318,7 +318,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
                       </Button>
                     </DialogTrigger>
                     <DialogContent
-                      className="w-[95vw] max-w-none sm:max-w-4xl max-h-[90vh] flex flex-col"
+                      className="w-full max-w-none sm:max-w-4xl flex flex-col"
                     >
                       <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                         <div className="flex items-center gap-2">
@@ -326,7 +326,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
                           <DialogTitle>Contestant Rank</DialogTitle>
                         </div>
                       </DialogHeader>
-                      <div className="flex-1 overflow-y-auto py-4">
+                      <div className="flex-1 min-h-0 overflow-y-auto py-4">
                         <ContestantBreakdownTable eventId={parseInt(Array.isArray(eventId) ? eventId[0] : eventId!)} phase={selectedViewPhase} eventSettings={event} />
                       </div>
                     </DialogContent>
@@ -349,7 +349,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
                       </Button>
                     </DialogTrigger>
                     <DialogContent
-                      className="w-[95vw] max-w-none sm:max-w-4xl max-h-[90vh] flex flex-col"
+                      className="w-full max-w-none sm:max-w-4xl flex flex-col"
                     >
                       <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                         <div className="flex items-center gap-2">
@@ -357,7 +357,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
                           <DialogTitle>{event?.hasTwoPhases ? (selectedViewPhase === "PRELIMINARY" ? "Preliminary" : "Final") : "Final"} Rank</DialogTitle>
                         </div>
                       </DialogHeader>
-                      <div className="flex-1 overflow-y-auto py-4">
+                      <div className="flex-1 min-h-0 overflow-y-auto py-4">
                         <FinalRankTable eventId={parseInt(Array.isArray(eventId) ? eventId[0] : eventId!)} phase={selectedViewPhase} eventSettings={event} />
                       </div>
                       <DialogFooter>

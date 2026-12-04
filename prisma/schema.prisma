@@ -30,6 +30,7 @@ model Event {
   criteria    Criteria[]
   scores      Score[]
   manualFinalistSelections ManualFinalistSelection[]
+  scoreSubmissions ScoreSubmission[]
 
   @@map("event")
 }
@@ -73,6 +74,7 @@ model Contestant {
   eventId Int
   scores  Score[]
   manualFinalistSelections ManualFinalistSelection[]
+  scoreSubmissions ScoreSubmission[]
 
   @@map("contestant")
 }
@@ -86,6 +88,7 @@ model Judge {
   scores  Score[]
   lockedPreliminary Boolean @default(false)
   lockedFinal Boolean @default(false)
+  scoreSubmissions ScoreSubmission[]
 
   @@map("judge")
 }
@@ -122,6 +125,24 @@ model Score {
   phase        Phase     @default(PRELIMINARY)
 
   @@map("score")
+}
+
+// One row per contestant a judge has already submitted for a phase.
+// Its presence is what locks that one contestant's score fields, so the rest of
+// the contestants stay open while the judge works down the list.
+model ScoreSubmission {
+  id           Int      @id @default(autoincrement())
+  judge        Judge    @relation(fields: [judgeId], references: [id], onDelete: Cascade)
+  judgeId      Int
+  contestant   Contestant @relation(fields: [contestantId], references: [id], onDelete: Cascade)
+  contestantId Int
+  event        Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId      Int
+  phase        Phase    @default(PRELIMINARY)
+  submittedAt  DateTime @default(now())
+
+  @@unique([judgeId, contestantId, phase])
+  @@map("score_submission")
 }
 
 model Admin {
