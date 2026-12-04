@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { getApiUrl } from "@/lib/api";
 import { useRealtimeData } from "@/lib/useRealtimeData";
 import { genderKey, GENDER_GROUP_LABELS, GENDER_ORDER } from "@/lib/gender";
+import { formatDuration } from "@/lib/lateDeduction";
+import { computeFinalScore, rankByNetScore } from "@/lib/finalScore";
 
 interface RawScore {
   contestantId: number;
@@ -27,6 +29,7 @@ interface Contestant {
   number?: number;
   sex?: string;
   grade?: string;
+  durationSeconds?: number | null;
 }
 
 interface FinalRankTableProps {
@@ -46,7 +49,7 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
   const [scores, setScores] = useState<RawScore[]>([]);
   const [judges, setJudges] = useState<Judge[]>([]);
   const [contestants, setContestants] = useState<Contestant[]>([]);
-  const [criteria, setCriteria] = useState<{ id: number; parentId?: number | null }[]>([]);
+  const [criteria, setCriteria] = useState<{ id: number; name: string; parentId?: number | null; weight?: number | null }[]>([]);
   // Grows whenever a judge saves scores -> refetch below
   const realtimeVersion = useRealtimeData(eventId);
 
@@ -63,7 +66,7 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
         );
         setContestants(
           data.contestants
-            .map((c: { id: number, name: string, number: number, sex: string, grade?: string }) => ({ id: c.id, name: c.name, number: c.number, sex: c.sex, grade: c.grade }))
+            .map((c: { id: number, name: string, number: number, sex: string, grade?: string, durationSeconds?: number | null }) => ({ id: c.id, name: c.name, number: c.number, sex: c.sex, grade: c.grade, durationSeconds: c.durationSeconds }))
         );
         setCriteria(data.criteria);
         setLoading(false);
@@ -73,9 +76,16 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
   if (loading) return <div className="py-8 text-center">Loading...</div>;
 
   // Function to calculate rankings for a group of contestants
-  const calculateRankings = (contestantGroup: Contestant[], scoreGroup: RawScore[], judgeGroup: Judge[], criteriaGroup: { id: number; parentId?: number | null }[]) => {
-    // Only use sub-criteria (criteria with parentId)
+  const calculateRankings = (contestantGroup: Contestant[], scoreGroup: RawScore[], judgeGroup: Judge[], criteriaGroup: { id: number; name: string; parentId?: number | null; weight?: number | null }[]) => {
+    // The main criteria are the pieces; the rows under them are the criteria judges score.
     const subCriteriaIds = criteriaGroup.filter((c) => c.parentId).map((c) => c.id);
+
+    // Each contestant's final score: judges averaged per piece, then each piece weighted.
+    const finals = new Map<number, NonNullable<ReturnType<typeof computeFinalScore>>>();
+    contestantGroup.forEach((c) => {
+      const row = computeFinalScore(c.id, criteriaGroup, scoreGroup, c.durationSeconds);
+      if (row) finals.set(c.id, row);
+    });
 
     // For each judge and contestant, sum all sub-criteria scores
     const judgeScores: Record<number, { contestantId: number; value: number }[]> = {};
@@ -115,12 +125,16 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
       ranks: number[];
       totalRank: number;
       totalScore: number;
+      finalScore: number;
+      deduction: number;
+      netScore: number;
       finalRank?: number;
     };
     const contestantRows: RankingRow[] = contestantGroup.map((c) => {
       const ranks = judgeGroup.map((j) => judgeRanks[j.id]?.[c.id] ?? "");
       const totalRank = ranks.reduce((sum, r) => sum + (typeof r === "number" ? r : 0), 0);
-      // Sum all sub-criteria scores for this contestant (all judges)
+      const final = finals.get(c.id);
+      // Raw points the judges gave, used only as a reference figure.
       const totalScore = scoreGroup
         .filter((s) => s.contestantId === c.id && subCriteriaIds.includes(s.criteriaId))
         .reduce((sum, s) => sum + s.value, 0);
@@ -129,24 +143,14 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
         ranks,
         totalRank,
         totalScore,
+        finalScore: final?.finalScore ?? totalScore,
+        deduction: final?.deduction ?? 0,
+        netScore: final?.netScore ?? totalScore,
       };
     });
 
-    // Sort by totalRank ascending
-    contestantRows.sort((a, b) => a.totalRank - b.totalRank);
-
-    // Assign final rank (dense ranking, ties share the same rank)
-    let prevRank = 1;
-    let prevTotalRank: number | null = null;
-    contestantRows.forEach((row, idx) => {
-      if (prevTotalRank !== null && row.totalRank === prevTotalRank) {
-        row.finalRank = prevRank;
-      } else {
-        row.finalRank = idx + 1;
-        prevRank = idx + 1;
-      }
-      prevTotalRank = row.totalRank;
-    });
+    // Ranked by the final weighted score after the deduction, highest wins.
+    rankByNetScore(contestantRows);
 
     return contestantRows;
   };
@@ -212,9 +216,10 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
             <tr>
               <th className="border px-2 py-1">No.</th>
               <th className="border px-2 py-1">Name</th>
-              <th className="border px-2 py-1">Total Score</th>
-              <th className="border px-2 py-1">Total Rank</th>
-              <th className="border px-2 py-1">Final Rank</th>
+              <th className="border px-2 py-1">Weighted Score</th>
+              <th className="border px-2 py-1">Late Deduction</th>
+              <th className="border px-2 py-1">Final Score</th>
+              <th className="border px-2 py-1">Rank</th>
             </tr>
           </thead>
           <tbody>
@@ -233,8 +238,18 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
                       <div className="text-xs leading-snug text-gray-500 italic">{row.contestant.grade}</div>
                     )}
                   </td>
-                  <td className="border px-2 py-1 text-center font-bold">{row.totalScore.toFixed(2)}</td>
-                  <td className="border px-2 py-1 text-center font-bold">{row.totalRank}</td>
+                  <td className="border px-2 py-1 text-center font-bold">{row.finalScore.toFixed(2)}</td>
+                  <td className="border px-2 py-1 text-center">
+                    {row.deduction > 0 ? (
+                      <span className="text-red-600 font-semibold">
+                        -{row.deduction.toFixed(2)}
+                        <div className="text-xs font-normal text-gray-500">{formatDuration(row.contestant.durationSeconds)}</div>
+                      </span>
+                    ) : (
+                      <span className="text-gray-400">—</span>
+                    )}
+                  </td>
+                  <td className="border px-2 py-1 text-center font-bold">{row.netScore.toFixed(2)}</td>
                   <td className="border px-2 py-1 text-center font-bold">{getOrdinalRank(row.finalRank!)}</td>
                 </tr>
               );

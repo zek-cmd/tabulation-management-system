@@ -34,6 +34,8 @@ type MainCriteria = {
   name: string;
   identifier?: string;
   phase?: string;
+  /** The piece's share of the final score, e.g. 30 for Christmas Piece. */
+  weight?: number | null;
   subCriterias: SubCriteria[];
 };
 
@@ -95,6 +97,7 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
   // Add Main Criteria Dialog
   const [addMainCriteriaOpen, setAddMainCriteriaOpen] = useState(false);
   const [newMainCriteriaName, setNewMainCriteriaName] = useState("");
+  const [newMainCriteriaWeight, setNewMainCriteriaWeight] = useState("");
   const [newMainCriteriaIdentifier, setNewMainCriteriaIdentifier] = useState("");
   const [newMainCriteriaPhase, setNewMainCriteriaPhase] = useState("PRELIMINARY");
   const [addMainCriteriaError, setAddMainCriteriaError] = useState("");
@@ -110,6 +113,7 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
   const [editMainCriteriaOpen, setEditMainCriteriaOpen] = useState(false);
   const [editingMainCriteria, setEditingMainCriteria] = useState<MainCriteria | null>(null);
   const [editMainCriteriaName, setEditMainCriteriaName] = useState("");
+  const [editMainCriteriaWeight, setEditMainCriteriaWeight] = useState("");
   const [editMainCriteriaIdentifier, setEditMainCriteriaIdentifier] = useState("");
   const [editMainCriteriaError, setEditMainCriteriaError] = useState("");
 
@@ -151,16 +155,26 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
   }, [fetchCriteria]);
 
   // Calculate total weight for a specific phase
+  // The main criteria are the pieces, so their own percentages are what count here.
   const getTotalWeightForPhase = (phase: string) => {
     return criterias
       .filter(criteria => criteria.phase === phase)
-      .reduce((sum, criteria) => sum + (criteria.subCriterias?.reduce((subSum, sub) => subSum + (sub.weight || 0), 0) || 0), 0);
+      .reduce((sum, criteria) => sum + (pieceWeight(criteria)), 0);
   };
+
+  // A piece's share: the percentage typed on it, or the sum of its criteria if none was typed.
+  function pieceWeight(criteria: MainCriteria): number {
+    if (typeof criteria.weight === "number" && criteria.weight > 0) return criteria.weight;
+    return criteria.subCriterias?.reduce((sum, sub) => sum + (sub.weight || 0), 0) || 0;
+  }
 
   const openEditMainCriteria = (criteria: MainCriteria) => {
     setEditingMainCriteria(criteria);
     setEditMainCriteriaName(criteria.name);
     setEditMainCriteriaIdentifier(criteria.identifier || "");
+    setEditMainCriteriaWeight(
+      criteria.weight === null || criteria.weight === undefined ? "" : String(criteria.weight)
+    );
     setEditMainCriteriaOpen(true);
   };
 
@@ -182,7 +196,8 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: editMainCriteriaName,
-        identifier: editMainCriteriaIdentifier
+        identifier: editMainCriteriaIdentifier,
+        weight: editMainCriteriaWeight === "" ? null : parseFloat(editMainCriteriaWeight)
       }),
     });
 
@@ -269,6 +284,7 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
       body: JSON.stringify({
         name: newMainCriteriaName,
         identifier: newMainCriteriaIdentifier,
+        weight: newMainCriteriaWeight === "" ? null : parseFloat(newMainCriteriaWeight),
         eventId: event.id,
         phase: newMainCriteriaPhase
       }),
@@ -277,6 +293,7 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
     if (res.ok) {
       setAddMainCriteriaOpen(false);
       setNewMainCriteriaName("");
+      setNewMainCriteriaWeight("");
       setNewMainCriteriaIdentifier("");
       fetchCriteria();
       toast.success("Main criteria added successfully");
@@ -368,6 +385,7 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
               setAddMainCriteriaOpen(open);
               if (!open) {
                 setNewMainCriteriaName("");
+                setNewMainCriteriaWeight("");
                 setNewMainCriteriaIdentifier("");
                 setNewMainCriteriaPhase("PRELIMINARY");
                 setAddMainCriteriaError("");
@@ -377,7 +395,7 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
               }
             }}>
               <DialogTrigger asChild>
-                <Button size="sm" disabled={getTotalWeightForPhase(selectedViewPhase) >= 100}>
+                <Button size="sm" disabled={selectedViewPhase !== "ALL" && getTotalWeightForPhase(selectedViewPhase) >= 100}>
                   <Plus className="w-4 h-4 mr-2" />
                   Add Main Criteria
                 </Button>
@@ -396,6 +414,20 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
                       value={newMainCriteriaName}
                       onChange={e => setNewMainCriteriaName(e.target.value)}
                       required
+                    />
+                  </div>
+                  <div>
+                    <div className="text-xs text-muted-foreground mb-1">
+                      Share of the final score (%). Leave blank to use the total of its criteria.
+                    </div>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      placeholder="Weight (%)"
+                      value={newMainCriteriaWeight}
+                      onChange={e => setNewMainCriteriaWeight(e.target.value)}
                     />
                   </div>
                   <div>
@@ -468,22 +500,25 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
                 const phaseCriteria = criteriaByPhase[phase] || [];
                 if (phaseCriteria.length === 0) return null;
 
-                const totalPercentage = phaseCriteria.reduce((sum, criteria) => sum + (criteria.subCriterias?.reduce((subSum, sub) => subSum + (sub.weight || 0), 0) || 0), 0);
+                const totalPercentage = phaseCriteria.reduce((sum, criteria) => sum + pieceWeight(criteria), 0);
                 
                 return (
                   <div key={phase} className="space-y-2">
-                    {event?.hasTwoPhases && (
+                    {event?.hasTwoPhases ? (
                       <h3 className="text-lg font-semibold text-center border-b pb-2">
                         {phase === "PRELIMINARY" ? "Preliminary Round" : "Final Round"} Criteria ({totalPercentage}%)
+                      </h3>
+                    ) : (
+                      <h3 className="text-sm font-semibold text-center border-b pb-2">
+                        Pieces total {totalPercentage}% of the final score
                       </h3>
                     )}
                     <ul className="space-y-2">
                       {phaseCriteria.map(criteria => {
-                        const totalWeight = criteria.subCriterias?.reduce((sum, sub) => sum + (sub.weight || 0), 0) || 0;
                         return (
                           <li key={criteria.id} className="bg-background rounded border p-4">
                             <div className="font-semibold flex items-center justify-between">
-                              <span>{criteria.name} {totalWeight > 0 && <span className="text-xs text-muted-foreground">({totalWeight}%)</span>} {criteria.identifier && <span className="text-xs text-muted-foreground">({criteria.identifier})</span>}</span>
+                                <span>{criteria.name} {pieceWeight(criteria) > 0 && <span className="text-xs text-muted-foreground">({pieceWeight(criteria)}%)</span>} {criteria.identifier && <span className="text-xs text-muted-foreground">({criteria.identifier})</span>}</span>
                               <div className="flex gap-2">
                                 <Button
                                   variant="outline"
@@ -632,6 +667,20 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
                 value={editMainCriteriaName}
                 onChange={e => setEditMainCriteriaName(e.target.value)}
                 required
+              />
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground mb-1">
+                Share of the final score (%). Leave blank to use the total of its criteria.
+              </div>
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                placeholder="Weight (%)"
+                value={editMainCriteriaWeight}
+                onChange={e => setEditMainCriteriaWeight(e.target.value)}
               />
             </div>
             <div>

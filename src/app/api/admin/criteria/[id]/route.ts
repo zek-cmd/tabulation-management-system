@@ -4,7 +4,7 @@ import { notifyJudgeViews } from "@/lib/realtimeNotify";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { name, identifier } = await req.json();
+  const { name, identifier, weight } = await req.json();
   if (!name) {
     return NextResponse.json({ error: "Missing name" }, { status: 400 });
   }
@@ -14,6 +14,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     data: {
       name,
       identifier: identifier || null,
+      // The main criteria is a piece: its weight is its share of the final score.
+      ...(weight !== undefined ? { weight: weight === "" || weight === null ? null : Number(weight) } : {}),
     },
   });
   await notifyJudgeViews(req, criteria.eventId, "criteria");

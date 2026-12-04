@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { number, name, sex, grade, eventId } = await req.json();
+  const { number, name, sex, grade, durationSeconds, eventId } = await req.json();
   if (!number || !name || !eventId) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
@@ -24,6 +24,7 @@ export async function POST(req: NextRequest) {
       name,
       sex: sex || null,
       grade: grade || null,
+      durationSeconds: durationSeconds ? Number(durationSeconds) : null,
       eventId: Number(eventId),
     },
   });

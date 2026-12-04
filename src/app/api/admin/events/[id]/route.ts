@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, finalistsCount, hasTwoPhases, tieBreakingStrategy, minScorePercent } = await req.json();
+  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, finalistsCount, hasTwoPhases, tieBreakingStrategy, minScorePercent, eventType } = await req.json();
   const { id } = await params;
   if (!name || !date || !id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -31,6 +31,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       institutionAddress,
       venue,
       ...(status && { status }),
+      ...(eventType && { eventType }),
       ...(separateGenders !== undefined && { separateGenders }),
       ...(separateTalent !== undefined && { separateTalent }),
       ...(finalistsCount !== undefined && { finalistsCount }),

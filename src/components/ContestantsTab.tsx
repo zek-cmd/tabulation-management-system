@@ -9,6 +9,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { GENDER_OPTIONS, sexSortOrder } from "@/lib/gender";
+import { formatDuration } from "@/lib/lateDeduction";
 import { Edit, Trash2, Plus, Users, X } from "lucide-react";
 
 type Contestant = {
@@ -17,6 +18,7 @@ type Contestant = {
   name: string;
   sex?: string;
   grade?: string;
+  durationSeconds?: number | null;
 };
 
 type Event = {
@@ -27,6 +29,7 @@ type Event = {
   institutionAddress?: string;
   venue?: string;
   status: string;
+  eventType?: string;
 };
 
 interface ContestantsTabProps {
@@ -34,6 +37,8 @@ interface ContestantsTabProps {
 }
 
 export function ContestantsTab({ event }: ContestantsTabProps) {
+  // A general event (drum and lyre, chorale, etc.) has no gender or grade/section.
+  const isPageant = (event?.eventType ?? "PAGEANT") === "PAGEANT";
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [contestantsLoading, setContestantsLoading] = useState(false);
 
@@ -52,6 +57,7 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
   const [newContestantName, setNewContestantName] = useState("");
   const [newContestantSex, setNewContestantSex] = useState("");
   const [newContestantGrade, setNewContestantGrade] = useState("");
+  const [newContestantDuration, setNewContestantDuration] = useState("");
   const [addContestantError, setAddContestantError] = useState("");
 
   // Edit Contestant Dialog
@@ -61,6 +67,7 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
   const [editContestantName, setEditContestantName] = useState("");
   const [editContestantSex, setEditContestantSex] = useState("");
   const [editContestantGrade, setEditContestantGrade] = useState("");
+  const [editContestantDuration, setEditContestantDuration] = useState("");
   const [editContestantError, setEditContestantError] = useState("");
 
   // Delete Contestant Dialog
@@ -97,8 +104,9 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
       body: JSON.stringify({
         number: newContestantNumber,
         name: newContestantName,
-        sex: newContestantSex,
-        grade: newContestantGrade,
+        sex: isPageant ? newContestantSex : "",
+        grade: isPageant ? newContestantGrade : "",
+        durationSeconds: newContestantDuration ? Number(newContestantDuration) : null,
         eventId: event.id
       }),
     });
@@ -109,6 +117,7 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
       setNewContestantName("");
       setNewContestantSex("");
       setNewContestantGrade("");
+      setNewContestantDuration("");
       setAddContestantError("");
       fetchContestants();
       toast.success("Contestant added successfully");
@@ -126,6 +135,7 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
     setEditContestantName(contestant.name);
     setEditContestantSex(contestant.sex || "");
     setEditContestantGrade(contestant.grade || "");
+    setEditContestantDuration(contestant.durationSeconds ? String(contestant.durationSeconds) : "");
     setEditContestantOpen(true);
   };
 
@@ -140,8 +150,9 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
       body: JSON.stringify({
         number: editContestantNumber,
         name: editContestantName,
-        sex: editContestantSex,
-        grade: editContestantGrade
+        sex: isPageant ? editContestantSex : "",
+        grade: isPageant ? editContestantGrade : "",
+        durationSeconds: editContestantDuration ? Number(editContestantDuration) : null
       }),
     });
 
@@ -188,12 +199,14 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
               setNewContestantName("");
               setNewContestantSex("");
               setNewContestantGrade("");
+              setNewContestantDuration("");
               setAddContestantError("");
             } else {
               setNewContestantNumber("");
               setNewContestantName("");
               setNewContestantSex("");
               setNewContestantGrade("");
+              setNewContestantDuration("");
               setAddContestantError("");
             }
           }}>
@@ -229,24 +242,40 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
                     required
                   />
                 </div>
-                <div>
-                  <Select value={newContestantSex} onValueChange={setNewContestantSex}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select gender" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {GENDER_OPTIONS.map(option => (
-                        <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                {isPageant && (
+                  <div>
+                    <Select value={newContestantSex} onValueChange={setNewContestantSex}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select gender" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {GENDER_OPTIONS.map(option => (
+                          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {isPageant && (
+                  <div>
+                    <Input
+                      placeholder="Grade / Course"
+                      value={newContestantGrade}
+                      onChange={e => setNewContestantGrade(e.target.value)}
+                    />
+                  </div>
+                )}
                 <div>
                   <Input
-                    placeholder="Grade / Course"
-                    value={newContestantGrade}
-                    onChange={e => setNewContestantGrade(e.target.value)}
+                    placeholder="Performance length in seconds (optional)"
+                    type="number"
+                    min={0}
+                    value={newContestantDuration}
+                    onChange={e => setNewContestantDuration(e.target.value)}
                   />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Official time from first note to last. Over 10:00 costs 1 point per started 30 seconds.
+                  </p>
                 </div>
                 {addContestantError && (
                   <div className="text-destructive text-sm">{addContestantError}</div>
@@ -290,8 +319,9 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
               <div key={contestant.id} className="flex items-center justify-between p-3 border rounded">
                 <div>
                   <span className="font-semibold">#{contestant.number} {contestant.name}</span>
-                  {contestant.sex && <span className="text-sm text-muted-foreground ml-2">({contestant.sex})</span>}
-                  {contestant.grade && <span className="text-sm text-muted-foreground ml-2">• {contestant.grade}</span>}
+                  {isPageant && contestant.sex && <span className="text-sm text-muted-foreground ml-2">({contestant.sex})</span>}
+                  {isPageant && contestant.grade && <span className="text-sm text-muted-foreground ml-2">• {contestant.grade}</span>}
+                  {contestant.durationSeconds ? <span className="text-sm text-muted-foreground ml-2">• {formatDuration(contestant.durationSeconds)}</span> : null}
                 </div>
                 <div className="flex gap-2">
                   <Button
@@ -355,23 +385,36 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
                 required
               />
             </div>
-            <div>
-              <Select value={editContestantSex} onValueChange={setEditContestantSex}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select gender" />
-                </SelectTrigger>
-                <SelectContent>
-                  {GENDER_OPTIONS.map(option => (
-                    <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {isPageant && (
+              <div>
+                <Select value={editContestantSex} onValueChange={setEditContestantSex}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select gender" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {GENDER_OPTIONS.map(option => (
+                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {isPageant && (
+              <div>
+                <Input
+                  placeholder="Grade / Course"
+                  value={editContestantGrade}
+                  onChange={e => setEditContestantGrade(e.target.value)}
+                />
+              </div>
+            )}
             <div>
               <Input
-                placeholder="Grade / Course"
-                value={editContestantGrade}
-                onChange={e => setEditContestantGrade(e.target.value)}
+                placeholder="Performance length in seconds (optional)"
+                type="number"
+                min={0}
+                value={editContestantDuration}
+                onChange={e => setEditContestantDuration(e.target.value)}
               />
             </div>
             {editContestantError && (

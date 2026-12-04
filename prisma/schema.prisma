@@ -19,6 +19,7 @@ model Event {
   status      EventStatus @default(ACTIVE)
   currentPhase Phase      @default(PRELIMINARY)
   hasTwoPhases Boolean    @default(false)
+  eventType   EventType @default(PAGEANT)
   separateGenders Boolean @default(false)
   separateTalent Boolean  @default(false)
   finalistsCount Int       @default(0)
@@ -31,6 +32,11 @@ model Event {
   manualFinalistSelections ManualFinalistSelection[]
 
   @@map("event")
+}
+
+enum EventType {
+  PAGEANT // Has gender and grade/section
+  GENERAL // Drum and lyre, choral, etc. - no gender or grade/section
 }
 
 enum EventStatus {
@@ -62,6 +68,7 @@ model Contestant {
   name    String
   sex     Sex?
   grade   String? // Grade / course of the contestant (e.g. "BSIT - 3A")
+  durationSeconds Int? // Official performance length, used for the late deduction
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
   eventId Int
   scores  Score[]

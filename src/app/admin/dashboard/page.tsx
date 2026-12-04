@@ -48,6 +48,7 @@ export default function AdminDashboard() {
   const [logoUploading, setLogoUploading] = useState(false);
   const [editHasTwoPhases, setEditHasTwoPhases] = useState(false);
   const [editSeparateGenders, setEditSeparateGenders] = useState(false);
+  const [editEventType, setEditEventType] = useState("PAGEANT");
   const [editSeparateTalent, setEditSeparateTalent] = useState(false);
   const [editFinalistsCount, setEditFinalistsCount] = useState("");
   const [editTieBreakingStrategy, setEditTieBreakingStrategy] = useState("INCLUDE_TIES");
@@ -94,6 +95,7 @@ export default function AdminDashboard() {
       if (res.ok) {
         const fullEvent = await res.json();
         setEditHasTwoPhases(fullEvent.hasTwoPhases !== undefined ? fullEvent.hasTwoPhases : false);
+        setEditEventType(fullEvent.eventType || "PAGEANT");
         setEditSeparateGenders(fullEvent.separateGenders || false);
         setEditSeparateTalent(fullEvent.separateTalent || false);
         setEditLogoUrl(fullEvent.logoUrl || null);
@@ -103,6 +105,7 @@ export default function AdminDashboard() {
     } catch (error) {
       console.error("Failed to fetch event details:", error);
       setEditHasTwoPhases(false);
+      setEditEventType("PAGEANT");
       setEditSeparateGenders(false);
       setEditSeparateTalent(false);
       setEditFinalistsCount("");
@@ -168,6 +171,7 @@ export default function AdminDashboard() {
         institutionAddress: editInstitutionAddress, 
         venue: editVenue,
         hasTwoPhases: editHasTwoPhases,
+        eventType: editEventType,
         separateGenders: editSeparateGenders,
         separateTalent: editSeparateTalent,
         finalistsCount: editFinalistsCount ? parseInt(editFinalistsCount) : undefined,
@@ -227,6 +231,7 @@ export default function AdminDashboard() {
   const [newVenue, setNewVenue] = useState("");
   const [newHasTwoPhases, setNewHasTwoPhases] = useState(false);
   const [newSeparateGenders, setNewSeparateGenders] = useState(false);
+  const [newEventType, setNewEventType] = useState("PAGEANT");
   const [newSeparateTalent, setNewSeparateTalent] = useState(false);
   const [newFinalistsCount, setNewFinalistsCount] = useState("");
   const [newTieBreakingStrategy, setNewTieBreakingStrategy] = useState("INCLUDE_TIES");
@@ -244,6 +249,7 @@ export default function AdminDashboard() {
         institutionAddress: newInstitutionAddress, 
         venue: newVenue,
         hasTwoPhases: newHasTwoPhases,
+        eventType: newEventType,
         separateGenders: newSeparateGenders,
         separateTalent: newSeparateTalent,
         finalistsCount: newFinalistsCount ? parseInt(newFinalistsCount) : undefined,
@@ -258,6 +264,7 @@ export default function AdminDashboard() {
       setNewInstitutionAddress("");
       setNewVenue("");
       setNewHasTwoPhases(false);
+      setNewEventType("PAGEANT");
       setNewSeparateGenders(false);
       setNewSeparateTalent(false);
       setNewFinalistsCount("");
@@ -869,6 +876,18 @@ export default function AdminDashboard() {
                         </Select>
                       </div>
                     )}
+                    <div>
+                      <label htmlFor="event-type" className="text-sm font-medium">Event Category</label>
+                      <Select value={newEventType} onValueChange={setNewEventType}>
+                        <SelectTrigger id="event-type">
+                          <SelectValue placeholder="Select event category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="PAGEANT">Pageant (with gender and grade/section)</SelectItem>
+                          <SelectItem value="GENERAL">General (drum and lyre, choral, etc.)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div className="flex items-center space-x-2">
                       <Switch
                         id="separate-genders"
@@ -1108,6 +1127,18 @@ export default function AdminDashboard() {
                                     </Select>
                                   </div>
                                 )}
+                                <div>
+                                  <label htmlFor={`edit-event-type-${event.id}`} className="text-sm font-medium">Event Category</label>
+                                  <Select value={editEventType} onValueChange={setEditEventType}>
+                                    <SelectTrigger id={`edit-event-type-${event.id}`}>
+                                      <SelectValue placeholder="Select event category" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="PAGEANT">Pageant (with gender and grade/section)</SelectItem>
+                                      <SelectItem value="GENERAL">General (drum and lyre, choral, etc.)</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </div>
                                 <div className="flex items-center space-x-2">
                                   <Switch
                                     id={`edit-separate-genders-${event.id}`}

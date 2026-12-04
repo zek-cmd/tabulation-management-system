@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { number, name, sex, grade } = await req.json();
+  const { number, name, sex, grade, durationSeconds } = await req.json();
   const { id } = await params;
   if (!number || !name || !id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -15,6 +15,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       name,
       sex: sex || null,
       grade: grade || null,
+      durationSeconds: durationSeconds ? Number(durationSeconds) : null,
     },
   });
   await notifyJudgeViews(req, contestant.eventId, "contestants");

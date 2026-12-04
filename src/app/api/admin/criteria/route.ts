@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
 
 // POST: Create a main criteria
 export async function POST(req: NextRequest) {
-  const { name, identifier, eventId, phase } = await req.json();
+  const { name, identifier, eventId, phase, weight } = await req.json();
   const criteriaPhase = phase || "PRELIMINARY";
   if (!name || !eventId) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
       eventId: Number(eventId),
       phase: criteriaPhase as Phase,
       parentId: null,
-      weight: null,
+      weight: weight === undefined || weight === "" || weight === null ? null : Number(weight),
       autoAssignToAllContestants: false,
     },
   });

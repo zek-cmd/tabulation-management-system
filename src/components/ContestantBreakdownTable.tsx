@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { getApiUrl } from "@/lib/api";
 import { useRealtimeData } from "@/lib/useRealtimeData";
 import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
+import { computeFinalScore } from "@/lib/finalScore";
 
 interface RawScore {
   contestantId: number;
@@ -96,9 +97,10 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
   const createContestantData = (contestantList: typeof contestants) => {
     return contestantList.map((contestant) => {
       const contestantScores = filteredScores.filter((s) => s.contestantId === contestant.id);
+      const weighted = computeFinalScore(contestant.id, criteria, contestantScores);
 
       // Get scores for each main criteria (sum of sub-criteria)
-      const criteriaScores = mainCriteria.map((criteria) => {
+      const rawScores = mainCriteria.map((criteria) => {
         const criteriaSubCriteria = subCriteria.filter((c) => c.parentId === criteria.id);
         const totalScore = contestantScores
           .filter((s) => criteriaSubCriteria.some((sub) => sub.id === s.criteriaId))
@@ -110,9 +112,24 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
         };
       });
 
+      // Each piece after its own percentage is applied, as the final score counts it
+      const totalWeight = weighted?.pieces.reduce((sum, p) => sum + p.weight, 0) || 0;
+      const pieceScores = mainCriteria.map((piece) => {
+        const found = weighted?.pieces.find((p) => p.criteriaId === piece.id);
+        return {
+          criteriaId: piece.id,
+          criteriaName: piece.name,
+          average: found ? found.average : 0,
+          weighted: found ? found.weighted : 0,
+          sharePercent: found && totalWeight > 0 ? (found.weight / totalWeight) * 100 : 0,
+        };
+      });
+
       return {
         ...contestant,
-        criteriaScores,
+        criteriaScores: rawScores,
+        pieceScores,
+        finalScore: weighted ? weighted.finalScore : 0,
       };
     });
   };
@@ -139,12 +156,12 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
     // Sort by contestant number ascending (Contestant Rank should be sorted by number)
     data.sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
 
-    // Calculate ranks for each criteria
+    // Calculate ranks for each criteria, using the piece's weighted value
     const criteriaRanks: Record<number, Record<number, number>> = {};
     mainCriteria.forEach((criteria) => {
       const scores = data.map((contestant) => ({
         contestantId: contestant.id,
-        score: contestant.criteriaScores.find((cs) => cs.criteriaId === criteria.id)?.score ?? 0,
+        score: contestant.pieceScores.find((ps) => ps.criteriaId === criteria.id)?.weighted ?? 0,
       }));
 
       // Sort by score descending for ranking
@@ -173,16 +190,23 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
             <thead>
               <tr>
                 <th className="border px-2 py-1" rowSpan={2}>Contestant</th>
-                {mainCriteria.map((criteria) => (
-                  <th key={`header-${criteria.id}`} className="border px-2 py-1 text-center" colSpan={2}>
-                    {criteria.name}
-                  </th>
-                ))}
+                {mainCriteria.map((criteria) => {
+                  const sharePercent = data[0]?.pieceScores.find((ps) => ps.criteriaId === criteria.id)?.sharePercent ?? 0;
+                  return (
+                    <th key={`header-${criteria.id}`} className="border px-2 py-1 text-center" colSpan={2}>
+                      {criteria.name}
+                      {sharePercent > 0 && (
+                        <div className="text-xs font-normal text-gray-500">({sharePercent.toFixed(0)}%)</div>
+                      )}
+                    </th>
+                  );
+                })}
+                <th className="border px-2 py-1 text-center" rowSpan={2}>Weighted Score</th>
               </tr>
               <tr>
                 {mainCriteria.flatMap((criteria) => [
                   <th key={`score-header-${criteria.id}`} className="border px-2 py-1 text-center">
-                    Total Score
+                    Weighted
                   </th>,
                   <th key={`rank-header-${criteria.id}`} className="border px-2 py-1 text-center">
                     Rank
@@ -198,18 +222,23 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
                     <div className="text-sm leading-snug text-gray-600 whitespace-normal">{contestant.name}</div>
                     {contestant.grade && <div className="text-xs leading-snug text-gray-500 whitespace-normal italic">{contestant.grade}</div>}
                   </td>
-                  {mainCriteria.flatMap((criteria) => {
-                    const score = contestant.criteriaScores.find((cs) => cs.criteriaId === criteria.id)?.score ?? 0;
+                  {mainCriteria.map((criteria) => {
+                    const piece = contestant.pieceScores.find((ps) => ps.criteriaId === criteria.id);
+                    const score = piece ? piece.weighted : 0;
                     const rank = criteriaRanks[criteria.id][contestant.id] ?? '';
-                    return [
-                      <td key={`score-${criteria.id}-${contestant.id}`} className="border px-2 py-1 text-center">
-                        {score.toFixed(2)}
-                      </td>,
-                      <td key={`rank-${criteria.id}-${contestant.id}`} className="border px-2 py-1 text-center">
-                        {rank}
-                      </td>
-                    ];
+                    const averagedTitle = piece ? `Judges averaged: ${piece.average.toFixed(2)}` : undefined;
+                    return (
+                      <React.Fragment key={`cells-${criteria.id}-${contestant.id}`}>
+                        <td className="border px-2 py-1 text-center" title={averagedTitle}>
+                          {score.toFixed(2)}
+                        </td>
+                        <td className="border px-2 py-1 text-center">
+                          {rank}
+                        </td>
+                      </React.Fragment>
+                    );
                   })}
+                  <td className="border px-2 py-1 text-center font-bold">{contestant.finalScore.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>
