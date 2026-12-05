@@ -25,6 +25,14 @@ model Event {
   finalistsCount Int       @default(0)
   tieBreakingStrategy TieBreakingStrategy @default(INCLUDE_TIES)
   minScorePercent Int     @default(70) // Judges may never score below this share of a criteria's weight
+  // Rule for the over-time deduction of this event (Article IV, Section 5).
+  // Each event carries its own limit and rate: Jingle Beats is 10 minutes at
+  // 1 point per started 30 seconds, Fitmas Zumba is 15 minutes at 0.5 point per
+  // completed minute, Sleigh the Dance Floor is 9 minutes at 0.5 per minute.
+  timeLimitSeconds Int    @default(600) // Performance length allowed before any deduction
+  penaltyBlockSeconds Int @default(30) // Length of one block that costs points
+  penaltyPointsPerBlock Float @default(1) // Points taken off per block (0.5 for half a point)
+  penaltyRoundUp Boolean  @default(true) // true = every started block counts, false = only completed ones
   contestants Contestant[]
   judges      Judge[]
   criteria    Criteria[]

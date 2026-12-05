@@ -59,6 +59,11 @@ interface Event {
   finalistsCount: number;
   currentPhase: string;
   hasTwoPhases: boolean;
+  // The event's own over-time deduction rule, used by the final ranking.
+  timeLimitSeconds?: number | null;
+  penaltyBlockSeconds?: number | null;
+  penaltyPointsPerBlock?: number | null;
+  penaltyRoundUp?: boolean | null;
 }
 
 export function ResultsTab({ categories, categoriesLoading, eventId, event }: ResultsTabProps) {

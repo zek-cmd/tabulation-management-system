@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { notifyJudgeViews, notifyListChanged } from "@/lib/realtimeNotify";
 
+import { normalizeOvertimeRuleInput } from "@/lib/lateDeduction";
+
 const prisma = new PrismaClient();
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -17,7 +19,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, finalistsCount, hasTwoPhases, tieBreakingStrategy, minScorePercent, eventType } = await req.json();
+  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, finalistsCount, hasTwoPhases, tieBreakingStrategy, minScorePercent, eventType, timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp } = await req.json();
   const { id } = await params;
   if (!name || !date || !id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -39,7 +41,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       ...(tieBreakingStrategy && { tieBreakingStrategy }),
       ...(minScorePercent !== undefined && {
         minScorePercent: Math.max(1, Math.min(100, Number(minScorePercent) || 70)),
-      })
+      }),
+      // Only touch the over-time rule when the form actually sent it, so the
+      // quick status switch on the dashboard cannot reset it.
+      ...(timeLimitSeconds !== undefined || penaltyBlockSeconds !== undefined || penaltyPointsPerBlock !== undefined || penaltyRoundUp !== undefined
+        ? normalizeOvertimeRuleInput({ timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp })
+        : {})
     },
   });
 

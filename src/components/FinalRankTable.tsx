@@ -41,6 +41,11 @@ interface FinalRankTableProps {
     currentPhase: string;
     hasTwoPhases: boolean;
     tieBreakingStrategy?: string;
+    // The event's own over-time deduction rule.
+    timeLimitSeconds?: number | null;
+    penaltyBlockSeconds?: number | null;
+    penaltyPointsPerBlock?: number | null;
+    penaltyRoundUp?: boolean | null;
   } | null;
 }
 
@@ -83,7 +88,7 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
     // Each contestant's final score: judges averaged per piece, then each piece weighted.
     const finals = new Map<number, NonNullable<ReturnType<typeof computeFinalScore>>>();
     contestantGroup.forEach((c) => {
-      const row = computeFinalScore(c.id, criteriaGroup, scoreGroup, c.durationSeconds);
+      const row = computeFinalScore(c.id, criteriaGroup, scoreGroup, c.durationSeconds, eventSettings);
       if (row) finals.set(c.id, row);
     });
 

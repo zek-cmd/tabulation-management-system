@@ -4,7 +4,7 @@
 //   3. the average is weighted by the piece's percentage (Christmas 30, Freestyle 30, Showdown 40),
 //   4. the weighted pieces are added up, then the late deduction comes off.
 
-import { lateDeductionPoints } from "./lateDeduction";
+import { lateDeductionPoints, type OvertimeRule } from "./lateDeduction";
 
 export interface CriteriaNode {
   id: number;
@@ -62,6 +62,7 @@ export function computeFinalScore(
   criteria: CriteriaNode[],
   scores: ScoreEntry[],
   durationSeconds?: number | null,
+  overtimeRule?: OvertimeRule | null,
 ): FinalScoreRow | null {
   const pieces = criteria.filter((c) => !c.parentId);
   if (pieces.length === 0) return null;
@@ -102,7 +103,7 @@ export function computeFinalScore(
   }
 
   const finalScore = pieceRows.reduce((sum, p) => sum + p.weighted, 0);
-  const deduction = lateDeductionPoints(durationSeconds);
+  const deduction = lateDeductionPoints(durationSeconds, overtimeRule);
 
   return {
     pieces: pieceRows.map(({ judgeAverages, ...rest }) => rest),
