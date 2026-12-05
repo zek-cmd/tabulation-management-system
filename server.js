@@ -229,6 +229,32 @@ app.prepare().then(() => {
       }
     }
 
+    // Handle a changed event or judge LIST (admin added, renamed or deleted one).
+    // The judge's first screen shows these two lists and belongs to no event room,
+    // so the change goes out to every connected screen.
+    if (req.url?.startsWith('/api/emit-list-changed/') || req.url?.startsWith('/tabulation/api/emit-list-changed/')) {
+      const cleanUrl = req.url.split('?')[0];
+      const urlParts = cleanUrl.split('/');
+      const isBasePath = cleanUrl.startsWith('/tabulation/');
+      const dataType = urlParts[isBasePath ? 4 : 3];
+      const query = req.url.split('?')[1] || '';
+      const params = new URLSearchParams(query);
+      const eventIdParam = params.get('eventId');
+      const removedIdParam = params.get('removedId');
+
+      if (dataType) {
+        const eventId = eventIdParam ? parseInt(eventIdParam) : null;
+        const removedId = removedIdParam ? parseInt(removedIdParam) : null;
+        console.log(`Emitting list change from HTTP: type=${dataType}, eventId=${eventId}, removedId=${removedId}`);
+        io.emit('list-changed', { type: dataType, eventId, removedId });
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true }));
+      } else {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: 'Invalid parameters' }));
+      }
+    }
+
     // Handle judge logout from API routes
     if (req.url?.startsWith('/api/judge-logout/') || req.url?.startsWith('/tabulation/api/judge-logout/')) {
       if (req.method === 'POST') {

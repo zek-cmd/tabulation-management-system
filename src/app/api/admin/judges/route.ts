@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { notifyJudgeViews } from "@/lib/realtimeNotify";
+import { notifyJudgeViews, notifyListChanged } from "@/lib/realtimeNotify";
 
 // GET all judges for the current event
 export async function GET(req: NextRequest) {
@@ -27,5 +27,7 @@ export async function POST(req: NextRequest) {
     },
   });
   await notifyJudgeViews(req, judge.eventId, "judges");
+  // A new judge belongs on the "Select Judge" screen of anyone picking one.
+  await notifyListChanged(req, "judges", judge.eventId);
   return NextResponse.json(judge);
 }

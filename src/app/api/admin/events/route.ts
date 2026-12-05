@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
+import { notifyListChanged } from "@/lib/realtimeNotify";
 
 const prisma = new PrismaClient();
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   const { name, date, institutionName, institutionAddress, venue, separateGenders, separateTalent, finalistsCount, hasTwoPhases, tieBreakingStrategy, eventType } = await req.json();
   if (!name || !date) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -25,6 +26,8 @@ export async function POST(req: Request) {
       status: "ACTIVE"
     },
   });
+  // The new event belongs on the judge's "Select Event" screen right away.
+  await notifyListChanged(req, "events");
   return NextResponse.json(event);
 }
 

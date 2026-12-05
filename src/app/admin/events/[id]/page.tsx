@@ -91,7 +91,9 @@ export default function EventDetailsPage() {
         setEvent(null);
         setLoading(false);
       });
-  }, [id]);
+    // realtimeVersion grows when the admin (or a judge) changes this event, so
+    // switching it ACTIVE/INACTIVE shows up here without a reload.
+  }, [id, realtimeVersion]);
 
   // Fetch categories when event changes
   useEffect(() => {
@@ -382,6 +384,16 @@ export default function EventDetailsPage() {
                     </CardTitle>
                     <div className="text-sm text-muted-foreground hidden md:block">
                       {new Date(event.date).toLocaleDateString()} • {event.venue}
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span
+                        className={`inline-block w-2 h-2 rounded-full ${event.status && event.status.toUpperCase() === "ACTIVE" ? "bg-green-500" : "bg-gray-400"}`}
+                      />
+                      <span
+                        className={`text-xs font-semibold ${event.status && event.status.toUpperCase() === "ACTIVE" ? "text-green-700" : "text-muted-foreground"}`}
+                      >
+                        {event.status && event.status.toUpperCase() === "ACTIVE" ? "Active" : "Inactive"}
+                      </span>
                     </div>
                   </div>
                 </div>

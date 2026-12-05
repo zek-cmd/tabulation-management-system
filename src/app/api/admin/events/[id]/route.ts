@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
-import { notifyJudgeViews } from "@/lib/realtimeNotify";
+import { notifyJudgeViews, notifyListChanged } from "@/lib/realtimeNotify";
 
 const prisma = new PrismaClient();
 
@@ -47,6 +47,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   // the judges already sitting on their scoring screens.
   await notifyJudgeViews(req, event.id, "event");
 
+  // A rename, or switching the event ACTIVE/INACTIVE, changes what the judge's
+  // "Select Event" screen shows: an inactive event must disappear from it right
+  // away, without the judge reloading the page.
+  await notifyListChanged(req, "events", event.id);
+
   return NextResponse.json(event);
 }
 
@@ -82,5 +87,11 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     return NextResponse.json({ error: "Missing id" }, { status: 400 });
   }
   await prisma.event.delete({ where: { id: Number(id) } });
+
+  // The event is gone: clear it from every judge's "Select Event" screen, and
+  // tell the judges who were scoring inside it that the room no longer exists.
+  await notifyJudgeViews(req, id, "event");
+  await notifyListChanged(req, "events", null, id);
+
   return NextResponse.json({ success: true });
 }

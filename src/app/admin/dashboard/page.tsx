@@ -223,6 +223,9 @@ export default function AdminDashboard() {
     }
   };
   const [refreshEvents, setRefreshEvents] = useState(0);
+  // Event ids whose ACTIVE/INACTIVE switch is mid-save. The switch is greyed out
+  // until the server answers, so a second click cannot fight the first one.
+  const [statusSaving, setStatusSaving] = useState<number[]>([]);
   const [open, setOpen] = useState(false);
   const [newEventName, setNewEventName] = useState("");
   const [newEventDate, setNewEventDate] = useState("");
@@ -943,7 +946,7 @@ export default function AdminDashboard() {
                       className={`transition-all border shadow-sm p-2 cursor-pointer
                         ${event.status && event.status.toLowerCase() === 'active'
                           ? 'border-green-400 bg-green-50/60'
-                          : 'bg-background'}
+                          : 'border-muted-foreground/30 bg-muted/50 opacity-70 hover:opacity-100'}
                       `}
                       onClick={() => {
                         // Don't navigate if any dialogs are open
@@ -955,12 +958,12 @@ export default function AdminDashboard() {
                       <CardHeader className="p-1 pb-0 relative">
                         <div className="flex items-center gap-1">
                           <CardTitle className={`flex items-center gap-1 text-sm font-semibold
-                            ${event.status && event.status.toLowerCase() === 'active' ? 'text-green-700' : 'text-foreground'}
+                            ${event.status && event.status.toLowerCase() === 'active' ? 'text-green-700' : 'text-muted-foreground'}
                           `}>
                             {event.status && event.status.toLowerCase() === 'active' ? (
                               <Trophy className="w-4 h-4 text-green-600" />
                             ) : (
-                              <Trophy className="w-4 h-4 text-primary" />
+                              <Trophy className="w-4 h-4 text-muted-foreground" />
                             )}
                             <span>{event.name}</span>
                           </CardTitle>
@@ -970,11 +973,27 @@ export default function AdminDashboard() {
                             {new Date(event.date).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })} • {event.venue}
                           </span>
                         </div>
+                        <div className="mt-0.5">
+                          <span
+                            className={`inline-flex items-center gap-1 text-xs font-semibold ${event.status && event.status.toUpperCase() === "ACTIVE" ? "text-green-700" : "text-muted-foreground"}`}
+                          >
+                            <span
+                              className={`inline-block w-1.5 h-1.5 rounded-full ${event.status && event.status.toUpperCase() === "ACTIVE" ? "bg-green-500" : "bg-gray-400"}`}
+                            />
+                            {event.status && event.status.toUpperCase() === "ACTIVE" ? "Active" : "Inactive"}
+                          </span>
+                        </div>
                         <div className="mt-1 flex items-center justify-between w-full">
                           <div className="flex items-center gap-1">
                             <Switch
                               checked={event.status && event.status.toUpperCase() === "ACTIVE" ? true : false}
+                              disabled={statusSaving.includes(event.id)}
                               onCheckedChange={async (checked) => {
+                                const nextStatus = checked ? "ACTIVE" : "INACTIVE";
+                                setStatusSaving(ids => [...ids, event.id]);
+                                // The new status shows on the card straight away,
+                                // so the switch cannot look stuck while saving.
+                                setEvents(current => current.map(e => e.id === event.id ? { ...e, status: nextStatus } : e));
                                 try {
                                   const res = await fetch(getApiUrl(`/api/admin/events/${event.id}`), {
                                     method: "PUT",
@@ -982,20 +1001,29 @@ export default function AdminDashboard() {
                                     body: JSON.stringify({
                                       name: event.name,
                                       date: event.date,
-                                      status: checked ? "ACTIVE" : "INACTIVE"
+                                      status: nextStatus,
+                                      institutionName: event.institutionName,
+                                      institutionAddress: event.institutionAddress,
+                                      venue: event.venue
                                     })
                                   });
                                   if (!res.ok) {
                                     throw new Error("Failed to update event status");
                                   }
-                                  setRefreshEvents(k => k + 1);
+                                  toast.success(nextStatus === "ACTIVE" ? "Event activated" : "Event deactivated");
                                 } catch {
+                                  // Put the card back the way it was on failure.
+                                  setEvents(current => current.map(e => e.id === event.id ? { ...e, status: event.status } : e));
                                   toast.error("Failed to update event status");
+                                } finally {
+                                  setStatusSaving(ids => ids.filter(id => id !== event.id));
                                 }
                               }}
                               onClick={(e) => e.stopPropagation()}
                             />
-                            <span className="text-xs ml-2">{event.status && event.status.toUpperCase() === "ACTIVE" ? "Active" : "Inactive"}</span>
+                            <span className={`text-xs font-medium ml-2 ${event.status && event.status.toUpperCase() === "ACTIVE" ? "text-green-700" : "text-muted-foreground"}`}>
+                              {event.status && event.status.toUpperCase() === "ACTIVE" ? "Active" : "Inactive"}
+                            </span>
                           </div>
                           <div className="flex items-center gap-1">
                             <Button variant="outline" onClick={e => {e.stopPropagation(); openEditDialog(event);}} className="flex items-center gap-1" size="sm"><Edit className="w-4 h-4" /></Button>

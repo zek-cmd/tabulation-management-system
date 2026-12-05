@@ -227,12 +227,17 @@ export function JudgesTab({ event, judges, judgesLoading, onRefreshJudges, activ
                 <div className="font-semibold flex items-center gap-2">
                   {/* Active indicator */}
                   <span
-                    title={activeJudges.includes(judge.id) ? "Active" : "Inactive"}
+                    title={activeJudges.includes(judge.id) ? "Online" : "Offline"}
                     className={
                       `judge-indicator ${activeJudges.includes(judge.id) ? "active" : "inactive"}`
                     }
                   />
                   #{judge.number} {judge.name}
+                  <span
+                    className={`text-xs font-medium ${activeJudges.includes(judge.id) ? "text-green-700" : "text-muted-foreground"}`}
+                  >
+                    {activeJudges.includes(judge.id) ? "Online" : "Offline"}
+                  </span>
                 </div>
                 <div className="flex gap-2">
                   <Button

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { notifyJudgeViews } from "@/lib/realtimeNotify";
+import { notifyJudgeViews, notifyListChanged } from "@/lib/realtimeNotify";
 
 type RouteParams = Promise<{ id: string }>;
 
@@ -34,6 +34,7 @@ export async function PUT(req: NextRequest, { params }: { params: RouteParams })
     });
     // Emit real-time update for name/number changes so judges see the new label
     await notifyJudgeViews(req, judge.eventId, "judges");
+    await notifyListChanged(req, "judges", judge.eventId);
 
     return NextResponse.json(judge);
   } catch {
@@ -48,7 +49,11 @@ export async function DELETE(req: NextRequest, { params }: { params: RouteParams
   try {
     const judge = await prisma.judge.findUnique({ where: { id: judgeId } });
     await prisma.judge.delete({ where: { id: judgeId } });
-    if (judge) await notifyJudgeViews(req, judge.eventId, "judges");
+    if (judge) {
+      await notifyJudgeViews(req, judge.eventId, "judges");
+      // Drop the deleted judge from every "Select Judge" screen right away.
+      await notifyListChanged(req, "judges", judge.eventId, judgeId);
+    }
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ error: "Failed to delete judge" }, { status: 500 });

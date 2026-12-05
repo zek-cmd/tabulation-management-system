@@ -28,6 +28,31 @@ function resolveOrigin(req?: NextRequest) {
   return `http://localhost:${port}`;
 }
 
+// A whole event or judge was added, renamed or removed. This changes the list a
+// judge sees on the very first screen (event cards, then judge cards), which is
+// not tied to one event room - so it is broadcast to every connected screen.
+export type ListChangeType = "events" | "judges";
+
+export async function notifyListChanged(
+  req: NextRequest | undefined,
+  dataType: ListChangeType,
+  eventId?: number | string | null,
+  removedId?: number | string | null
+) {
+  const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "");
+  const params = new URLSearchParams();
+  if (eventId) params.set("eventId", String(eventId));
+  if (removedId) params.set("removedId", String(removedId));
+  const query = params.toString() ? `?${params.toString()}` : "";
+  const url = `${resolveOrigin(req)}${basePath}/api/emit-list-changed/${dataType}${query}`;
+
+  try {
+    await fetch(url);
+  } catch (error) {
+    console.error("Failed to notify screens about the changed list:", error);
+  }
+}
+
 export async function notifyJudgeViews(
   req: NextRequest | undefined,
   eventId: number | string | null | undefined,
