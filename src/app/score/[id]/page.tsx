@@ -88,6 +88,9 @@ export default function JudgeScorePage() {
   // Contestants the admin cleared while this screen was open. Their boxes stay
   // empty even if an older autosave still holds their old numbers.
   const [resetIds, setResetIds] = useState<Set<number>>(new Set());
+  // The scores the server last had, per contestant. When they disappear from the
+  // server the admin cleared that row - noticed even without the live message.
+  const savedKeysRef = useRef<Record<number, Set<string>>>({});
   // True once the judge has submitted every visible contestant, which locks the whole screen
   const [allSubmitted, setAllSubmitted] = useState(false);
   // The overlay hides itself after a few seconds; its ring animation is set to the same length.
@@ -513,36 +516,72 @@ export default function JudgeScorePage() {
   useEffect(() => {
     async function fetchScores() {
       if (!judgeId || !event?.id) return;
-      const res = await fetch(getApiUrl(`/api/score?judgeId=${judgeId}&eventId=${event.id}&phase=${event.currentPhase}`));
-      if (!res.ok) return;
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        const prefill: Record<string, string> = {};
-        data.forEach((s: { contestantId: number; criteriaId: number; value: number }) => {
-          prefill[`${s.contestantId}_${s.criteriaId}`] = s.value.toString();
-        });
-        // Merge instead of replace: unsaved typing on other contestants survives an admin change.
-        // A contestant the admin cleared keeps no numbers at all, not even from the server.
-        setScores(prev => {
-          const next = { ...prev, ...prefill };
-          if (resetIds.size) {
-            Object.keys(next).forEach(key => {
-              const contestantId = Number(key.split("_")[0]);
-              if (resetIds.has(contestantId)) delete next[key];
-            });
-          }
-          return next;
-        });
-      }
 
       // Which contestants were already submitted: their fields open locked.
+      // Read first, so a row the admin just cleared is not mistaken for a save.
       const subsRes = await fetch(getApiUrl(`/api/score/submissions?judgeId=${judgeId}&eventId=${event.id}&phase=${event.currentPhase}`));
+      const submittedOnServer = new Set<number>();
       if (subsRes.ok) {
         const subs = await subsRes.json();
         if (Array.isArray(subs)) {
-          setSubmittedIds(new Set(subs.map((s: { contestantId: number }) => s.contestantId)));
+          subs.forEach((s: { contestantId: number }) => submittedOnServer.add(Number(s.contestantId)));
+          setSubmittedIds(new Set(submittedOnServer));
         }
       }
+
+      const res = await fetch(getApiUrl(`/api/score?judgeId=${judgeId}&eventId=${event.id}&phase=${event.currentPhase}`));
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!Array.isArray(data)) return;
+
+      const prefill: Record<string, string> = {};
+      const fromServer: Record<number, Set<string>> = {};
+      data.forEach((s: { contestantId: number; criteriaId: number; value: number }) => {
+        const key = `${s.contestantId}_${s.criteriaId}`;
+        prefill[key] = s.value.toString();
+        if (!fromServer[s.contestantId]) fromServer[s.contestantId] = new Set();
+        fromServer[s.contestantId].add(key);
+      });
+
+      // A contestant whose saved scores were here a moment ago and are gone now
+      // was cleared by the admin. Noticing it here keeps the boxes in step even
+      // when the live "cleared" message never arrived (dropped connection, reload).
+      const vanished = new Set<number>();
+      Object.keys(savedKeysRef.current).forEach(id => {
+        const contestantId = Number(id);
+        // Still submitted on the server means it is being saved, not cleared.
+        if (fromServer[contestantId] || submittedOnServer.has(contestantId)) return;
+        vanished.add(contestantId);
+      });
+      savedKeysRef.current = fromServer;
+
+      if (vanished.size) {
+        setResetIds(prev => {
+          let changed = false;
+          const next = new Set(prev);
+          vanished.forEach(contestantId => {
+            if (!next.has(contestantId)) {
+              next.add(contestantId);
+              changed = true;
+            }
+          });
+          return changed ? next : prev;
+        });
+      }
+
+      // Merge instead of replace: unsaved typing on other contestants survives an admin change.
+      // A contestant the admin cleared keeps no numbers at all, not even from the server.
+      setScores(prev => {
+        const next = { ...prev, ...prefill };
+        const empty = (contestantId: number) => {
+          Object.keys(next).forEach(key => {
+            if (key.startsWith(`${contestantId}_`)) delete next[key];
+          });
+        };
+        resetIds.forEach(empty);
+        vanished.forEach(empty);
+        return next;
+      });
     }
     fetchScores();
     // Only run when judgeId, event, or phase changes
@@ -613,6 +652,37 @@ export default function JudgeScorePage() {
 
   // Local storage key for autosave
   const localStorageKey = event && judge ? `score-autosave-event-${event.id}-judge-${judge.id}` : null;
+
+  // Cleared contestants are remembered per event, judge and round on this device,
+  // so a reload cannot refill their boxes from the saved draft.
+  const clearedKey = event && judge && event.currentPhase
+    ? `score-cleared-event-${event.id}-judge-${judge.id}-${event.currentPhase}`
+    : null;
+  // True right after a round's cleared list was read, so it is not saved back over itself.
+  const clearedJustLoadedRef = useRef(false);
+
+  useEffect(() => {
+    if (!clearedKey) return;
+    let ids: number[] = [];
+    try {
+      const saved = localStorage.getItem(clearedKey);
+      const parsed = saved ? JSON.parse(saved) : [];
+      if (Array.isArray(parsed)) ids = parsed.map(Number).filter(n => !isNaN(n));
+    } catch { }
+    clearedJustLoadedRef.current = true;
+    setResetIds(new Set(ids));
+  }, [clearedKey]);
+
+  useEffect(() => {
+    if (!clearedKey) return;
+    if (clearedJustLoadedRef.current) {
+      clearedJustLoadedRef.current = false;
+      return;
+    }
+    try {
+      localStorage.setItem(clearedKey, JSON.stringify(Array.from(resetIds)));
+    } catch { }
+  }, [clearedKey, resetIds]);
 
   // Load autosaved scores from localStorage on mount or when event/judge changes
   useEffect(() => {
@@ -819,6 +889,16 @@ export default function JudgeScorePage() {
 
   // Add back handleScoreChange for input fields
   const handleScoreChange = (contestantId: number, subCriteriaId: number, value: string) => {
+    // Typing a new number for a contestant the admin cleared makes the row the
+    // judge's own work again, so their typing is kept in the saved draft.
+    if (value !== "") {
+      setResetIds(prev => {
+        if (!prev.has(contestantId)) return prev;
+        const next = new Set(prev);
+        next.delete(contestantId);
+        return next;
+      });
+    }
     setScores(prev => ({ ...prev, [`${contestantId}_${subCriteriaId}`]: value }));
   };
 

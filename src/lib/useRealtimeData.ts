@@ -67,8 +67,16 @@ export function useRealtimeData(eventId?: number | string | null) {
     const handleDisconnect = () => startPolling();
     const handleConnectError = () => startPolling();
 
+    // A judge's scores for one contestant were cleared: pull the numbers again
+    // so the raw score sheet shows empty boxes instead of the old ones.
+    const handleContestantReset = (data: { eventId: number }) => {
+      if (!data) return;
+      if (targetEvent === null || Number(data.eventId) === targetEvent) bump();
+    };
+
     socket.on("connect", handleConnect);
     socket.on("data-changed", handleDataChanged);
+    socket.on("contestant-reset", handleContestantReset);
     socket.on("disconnect", handleDisconnect);
     socket.on("connect_error", handleConnectError);
 
@@ -80,6 +88,7 @@ export function useRealtimeData(eventId?: number | string | null) {
       stopPolling();
       socket?.off("connect", handleConnect);
       socket?.off("data-changed", handleDataChanged);
+      socket?.off("contestant-reset", handleContestantReset);
       socket?.off("disconnect", handleDisconnect);
       socket?.off("connect_error", handleConnectError);
       socket?.disconnect();
