@@ -133,7 +133,6 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
                       }
                     />
                     #{judge.number} {judge.name}
-                    {Number(judge.number) === 1 && " (Chief Judge)"}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
