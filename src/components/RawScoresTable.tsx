@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import { getApiUrl } from "@/lib/api";
 import { useRealtimeData } from "@/lib/useRealtimeData";
 import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
+import { sortByNumberThenName } from "@/lib/contestantSort";
 interface RawScore {
   contestantId: number;
   contestantName: string;
@@ -103,7 +104,8 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
     eligibleContestants = contestants.filter(c => contestantsWithScores.has(c.id));
   }
   
-  const sortedContestants = [...eligibleContestants].sort((a, b) => a.number - b.number);
+  // Number first; contestants sharing a number are ordered by name (A-Z).
+  const sortedContestants = sortByNumberThenName(eligibleContestants);
   
   // Calculate totals for eligible contestants only
   const totals = sortedContestants.map((c) => {

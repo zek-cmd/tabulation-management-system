@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetFooter
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey, sexRowClass, sexSortOrder, sexTag } from "@/lib/gender";
+import { compareByNumberThenName } from "@/lib/contestantSort";
 import { Music } from "lucide-react";
 
 type Judge = {
@@ -285,7 +286,7 @@ export function TalentScoreSheet({ eventId, currentPhase = "PRELIMINARY", judges
                         return aSex - bSex;
                       }
 
-                      return a.number - b.number;
+                      return compareByNumberThenName(a, b);
                     });
 
                     if (!event?.separateGenders) {

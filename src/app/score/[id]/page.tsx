@@ -2,6 +2,7 @@
 import { getApiUrl } from "@/lib/api";
 import { minScoreFor, DEFAULT_MIN_SCORE_PERCENT } from "@/lib/scoreLimits";
 import { GENDERS, GENDER_GROUP_LABELS, GENDER_ORDER, genderKey, sexRowClass, sexSortOrder, sexTag } from "@/lib/gender";
+import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
 
 import "../score-shake.css";
 
@@ -22,7 +23,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
-import { CheckCircle2, Moon, Sun } from "lucide-react";
+import { ArrowDownAZ, ArrowUpDown, CheckCircle2, Moon, Sun } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 // How long the "Scores submitted" overlay stays up (the countdown ring uses the same time)
 const SUBMITTED_OVERLAY_MS = 3000;
@@ -61,6 +63,9 @@ export default function JudgeScorePage() {
   const [judge, setJudge] = useState<{ id: number; name: string; number: number; lockedPreliminary: boolean; lockedFinal: boolean } | null>(null);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [filteredContestants, setFilteredContestants] = useState<Contestant[]>([]);
+  // How the judge's sheet is ordered. Number first by default; contestants
+  // sharing a number fall back to their names, A to Z.
+  const [sortMode, setSortMode] = useState<"NUMBER" | "NAME" | "NUMBER_DESC">("NUMBER");
   const [criteria, setCriteria] = useState<Criteria[]>([]);
   const [scores, setScores] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -980,7 +985,34 @@ export default function JudgeScorePage() {
             <table className="min-w-full border-separate" style={{ borderSpacing: 0 }}>
               <thead className="sticky top-0 bg-background z-10">
                 <tr>
-                  <th className="border-b-2 border-muted p-2 text-center align-bottom" rowSpan={2}>Contestant</th>
+                  <th className="border-b-2 border-muted p-2 text-center align-bottom" rowSpan={2}>
+                    <div className="flex flex-col items-center gap-1">
+                      <span>Contestant</span>
+                      {/* Order of the rows. Number first, then name for equal numbers. */}
+                      <Select value={sortMode} onValueChange={(value) => setSortMode(value as "NUMBER" | "NAME" | "NUMBER_DESC")}>
+                        <SelectTrigger className="w-32 h-7 text-[11px] font-normal" title="Sort the contestants">
+                          <SelectValue placeholder="Sort by" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="NUMBER">
+                            <span className="inline-flex items-center gap-1">
+                              <ArrowUpDown className="w-3 h-3" /> Number, then name
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="NUMBER_DESC">
+                            <span className="inline-flex items-center gap-1">
+                              <ArrowUpDown className="w-3 h-3" /> Number (descending)
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="NAME">
+                            <span className="inline-flex items-center gap-1">
+                              <ArrowDownAZ className="w-3 h-3" /> Name (A-Z)
+                            </span>
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </th>
                   {mainGroups.map((main, mainIdx) => (
                     <th
                       key={main.id}
@@ -1014,18 +1046,27 @@ export default function JudgeScorePage() {
               </thead>
               <tbody>
                 {(() => {
-                  // Group contestants by gender if separateGenders is enabled
-                  const sortedContestants = [...filteredContestants].sort((a, b) => {
-                    // Sort by sex first (MALE, FEMALE, MIX, undefined/null last)
-                    const aSex = sexSortOrder(a.sex);
-                    const bSex = sexSortOrder(b.sex);
+                  // The order the judge picked on the Contestant column.
+                  // Number, then name for contestants sharing a number.
+                  const orderByMode = (a: Contestant, b: Contestant) => {
+                    if (sortMode === "NAME") return compareContestantNames(a, b);
+                    if (sortMode === "NUMBER_DESC") return compareByNumberThenName(b, a);
+                    return compareByNumberThenName(a, b);
+                  };
 
-                    if (aSex !== bSex) {
-                      return aSex - bSex;
+                  const sortedContestants = [...filteredContestants].sort((a, b) => {
+                    // With gender separation on, males open the sheet first, then
+                    // females, then the rest; the picked order rules inside a group.
+                    if (event?.separateGenders) {
+                      const aSex = sexSortOrder(a.sex);
+                      const bSex = sexSortOrder(b.sex);
+
+                      if (aSex !== bSex) {
+                        return aSex - bSex;
+                      }
                     }
 
-                    // Then sort by number
-                    return a.number - b.number;
+                    return orderByMode(a, b);
                   });
 
                   if (!event?.separateGenders) {

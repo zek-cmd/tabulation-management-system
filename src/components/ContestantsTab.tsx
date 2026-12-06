@@ -9,6 +9,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { GENDER_OPTIONS, sexSortOrder } from "@/lib/gender";
+import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
 import { formatDuration } from "@/lib/lateDeduction";
 import { Edit, Trash2, Plus, Users, X } from "lucide-react";
 
@@ -41,6 +42,26 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
   const isPageant = (event?.eventType ?? "PAGEANT") === "PAGEANT";
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [contestantsLoading, setContestantsLoading] = useState(false);
+  // How the list is ordered. Number first by default; equal numbers fall back
+  // to the contestants' names, A to Z.
+  const [sortMode, setSortMode] = useState<"NUMBER" | "NAME" | "GENDER">("NUMBER");
+
+  const sortedContestants = [...contestants].sort((a, b) => {
+    if (sortMode === "NAME") {
+      return compareContestantNames(a, b);
+    }
+
+    if (sortMode === "GENDER") {
+      const aSex = sexSortOrder(a.sex);
+      const bSex = sexSortOrder(b.sex);
+
+      if (aSex !== bSex) {
+        return aSex - bSex;
+      }
+    }
+
+    return compareByNumberThenName(a, b);
+  });
 
   // Refs for auto-focusing
   const contestantNameInputRef = useRef<HTMLInputElement>(null);
@@ -192,7 +213,18 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
             <Users className="w-5 h-5 hidden md:flex" />
             <span className="hidden md:inline">Contestants ({contestants.length})</span>
           </div>
-          <Dialog open={addContestantOpen} onOpenChange={(open) => {
+          <div className="flex items-center gap-2">
+            <Select value={sortMode} onValueChange={(value) => setSortMode(value as "NUMBER" | "NAME" | "GENDER")}>
+              <SelectTrigger className="w-[11.5rem]" size="sm">
+                <SelectValue placeholder="Sort by" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="NUMBER">Number, then name</SelectItem>
+                <SelectItem value="NAME">Name (A-Z)</SelectItem>
+                <SelectItem value="GENDER">Gender, then number</SelectItem>
+              </SelectContent>
+            </Select>
+            <Dialog open={addContestantOpen} onOpenChange={(open) => {
             setAddContestantOpen(open);
             if (open) {
               setNewContestantNumber(getNextContestantNumber().toString());
@@ -295,6 +327,7 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
               </form>
             </DialogContent>
           </Dialog>
+          </div>
         </div>
       </div>
       <div className="flex-1 overflow-y-auto pt-2">
@@ -304,18 +337,7 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
           <div className="text-center py-8 text-muted-foreground">No contestants found</div>
         ) : (
           <div className="space-y-2">
-            {[...contestants].sort((a, b) => {
-              // Sort by sex first (MALE, FEMALE, MIX, undefined/null last)
-              const aSex = sexSortOrder(a.sex);
-              const bSex = sexSortOrder(b.sex);
-              
-              if (aSex !== bSex) {
-                return aSex - bSex;
-              }
-              
-              // Then sort by number
-              return a.number - b.number;
-            }).map(contestant => (
+            {sortedContestants.map(contestant => (
               <div key={contestant.id} className="flex items-center justify-between p-3 border rounded">
                 <div>
                   <span className="font-semibold">#{contestant.number} {contestant.name}</span>
