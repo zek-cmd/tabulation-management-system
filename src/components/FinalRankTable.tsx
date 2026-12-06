@@ -222,7 +222,7 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
               <th className="border px-2 py-1">No.</th>
               <th className="border px-2 py-1">Name</th>
               <th className="border px-2 py-1">Weighted Score</th>
-              <th className="border px-2 py-1">Late Deduction</th>
+              <th className="border px-2 py-1">Time Penalty</th>
               <th className="border px-2 py-1">Final Score</th>
               <th className="border px-2 py-1">Rank</th>
             </tr>
