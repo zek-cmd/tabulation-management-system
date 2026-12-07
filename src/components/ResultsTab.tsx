@@ -11,6 +11,7 @@ import { ContestantBreakdownTable } from "@/components/ContestantBreakdownTable"
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
 import { getApiUrl } from "@/lib/api";
 import { useRealtimeData } from "@/lib/useRealtimeData";
+import { isMultiPhase, phaseLabel, phaseOptions, storedPhases, type EventPhase } from "@/lib/phases";
 import { Medal, Eye, Printer, Star, Mic, UserCheck, Crown, User, Waves, Sparkles } from "lucide-react";
 
 type Category = {
@@ -50,6 +51,8 @@ interface ResultsTabProps {
   categoriesLoading: boolean;
   eventId: string | string[] | undefined;
   event: Event;
+  /** The phases this contest runs in, in the admin's order */
+  phaseNames?: EventPhase[];
 }
 
 interface Event {
@@ -59,6 +62,7 @@ interface Event {
   finalistsCount: number;
   currentPhase: string;
   hasTwoPhases: boolean;
+  phases?: EventPhase[] | null;
   // The event's own over-time deduction rule, used by the final ranking.
   timeLimitSeconds?: number | null;
   penaltyBlockSeconds?: number | null;
@@ -66,7 +70,7 @@ interface Event {
   penaltyRoundUp?: boolean | null;
 }
 
-export function ResultsTab({ categories, categoriesLoading, eventId, event }: ResultsTabProps) {
+export function ResultsTab({ categories, categoriesLoading, eventId, event, phaseNames }: ResultsTabProps) {
   // Results state
   const [categoryDialogs, setCategoryDialogs] = useState<Record<string, boolean>>({});
   const [categoryLoading, setCategoryLoading] = useState<Record<string, boolean>>({});
@@ -76,6 +80,14 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
   const [finalRankDialog, setFinalRankDialog] = useState(false);
   const [contestantRankDialog, setContestantRankDialog] = useState(false);
   const [selectedViewPhase, setSelectedViewPhase] = useState<string>(event?.currentPhase || "PRELIMINARY");
+
+  // Phase labels come from the admin's own list, so renames show up here too
+  const phases = phaseNames ?? (event ? phaseOptions(event) : []);
+  const multiPhase = event ? isMultiPhase(event) : false;
+  const firstPhaseId = event ? storedPhases(event)[0]?.id : undefined;
+  // With one phase the results are just "the" rank, with no phase wording
+  const phaseName = phaseLabel(phases, selectedViewPhase);
+  const rankTitle = multiPhase && phases.length > 1 ? `${phaseName} Rank` : "Final Rank";
   // Grows whenever a judge saves scores -> the open result dialogs refetch below
   const numericEventId = parseInt(Array.isArray(eventId) ? eventId[0] : (eventId || "0"));
   const realtimeVersion = useRealtimeData(numericEventId);
@@ -145,21 +157,24 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
           <div className="flex items-center gap-2 font-semibold text-lg">
             <Medal className="w-5 h-5 hidden md:flex" />
             <span className="hidden md:inline">Results Overview</span>
-            {event?.hasTwoPhases && (
+            {multiPhase && (
               <span className="text-sm text-muted-foreground hidden md:inline">
-                 {selectedViewPhase === "PRELIMINARY" ? "Preliminary Round" : "Final Round"}
+                 {phaseName} Round
               </span>
             )}
           </div>
           <div className="flex items-center gap-2">
-            {event?.hasTwoPhases && (
+            {multiPhase && phases.length > 1 && (
               <Select value={selectedViewPhase} onValueChange={setSelectedViewPhase}>
                 <SelectTrigger className="w-40" size="sm">
                   <SelectValue placeholder="View phase" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="PRELIMINARY">Preliminary</SelectItem>
-                  {event?.hasTwoPhases && <SelectItem value="FINAL">Final</SelectItem>}
+                  {phases.map((phase) => (
+                    <SelectItem key={phase.id} value={phase.id}>
+                      {phase.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             )}
@@ -343,8 +358,8 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
             <Card className="w-full p-1 rounded shadow-none">
               <div className="flex flex-row items-center justify-between gap-2 p-1">
                 <div className="flex flex-row items-center gap-1">
-                  <Crown className={`w-5 h-5 ${selectedViewPhase === "PRELIMINARY" ? "text-yellow-500" : "text-red-500"}`} />
-                  <span className="text-base font-semibold">{event?.hasTwoPhases ? (selectedViewPhase === "PRELIMINARY" ? "Preliminary" : "Final") : "Final"} Rank</span>
+                  <Crown className={`w-5 h-5 ${selectedViewPhase === firstPhaseId ? "text-yellow-500" : "text-red-500"}`} />
+                  <span className="text-base font-semibold">{rankTitle}</span>
                 </div>
                 <div className="flex gap-1">
                   <Dialog open={finalRankDialog} onOpenChange={setFinalRankDialog}>
@@ -358,8 +373,8 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
                     >
                       <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                         <div className="flex items-center gap-2">
-                          <Crown className={`w-5 h-5 ${selectedViewPhase === "PRELIMINARY" ? "text-yellow-500" : "text-red-500"}`} />
-                          <DialogTitle>{event?.hasTwoPhases ? (selectedViewPhase === "PRELIMINARY" ? "Preliminary" : "Final") : "Final"} Rank</DialogTitle>
+                          <Crown className={`w-5 h-5 ${selectedViewPhase === firstPhaseId ? "text-yellow-500" : "text-red-500"}`} />
+                          <DialogTitle>{rankTitle}</DialogTitle>
                         </div>
                       </DialogHeader>
                       <div className="flex-1 min-h-0 overflow-y-auto py-4">
@@ -375,7 +390,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event }: Re
                             window.open(url, '_blank');
                           }}
                           aria-label="Print"
-                          title={`Print ${event?.hasTwoPhases ? (selectedViewPhase === "PRELIMINARY" ? "Preliminary" : "Final") : "Final"} Rank`}
+                          title={`Print ${rankTitle}`}
                         >
                           <Printer className="mr-2" /> Print
                         </Button>

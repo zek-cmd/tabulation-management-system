@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Phase } from "@prisma/client";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
 
 // GET: which contestants a judge already submitted for one phase of an event.
@@ -16,7 +15,7 @@ export async function GET(req: NextRequest) {
     where: {
       judgeId: Number(judgeId),
       eventId: Number(eventId),
-      phase: phase as Phase,
+      phase: phase,
     },
     select: {
       contestantId: true,
@@ -46,7 +45,7 @@ export async function DELETE(req: NextRequest) {
         judgeId: Number(judgeId),
         eventId: Number(eventId),
         contestantId: Number(contestantId),
-        phase: phase as Phase,
+        phase: phase,
       },
     });
     // Tell the judge screen to reopen that row without a page refresh.

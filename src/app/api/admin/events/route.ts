@@ -4,14 +4,17 @@ import { notifyListChanged } from "@/lib/realtimeNotify";
 
 import { normalizeOvertimeRuleInput } from "@/lib/lateDeduction";
 import { normalizeGenderOrder } from "@/lib/gender";
+import { normalizePhasesInput, resolveCurrentPhase } from "@/lib/phases";
 
 const prisma = new PrismaClient();
 
 export async function POST(req: NextRequest) {
-  const { name, date, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, finalistsCount, hasTwoPhases, tieBreakingStrategy, eventType, timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp } = await req.json();
+  const { name, date, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, eventType, timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp } = await req.json();
   if (!name || !date) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
+  // The admin writes the phases; the contest always points at one of them.
+  const phaseList = normalizePhasesInput(phases);
   // Create new event (default to ACTIVE, or you can set to INACTIVE if needed)
   const rule = normalizeOvertimeRuleInput({ timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp });
   const event = await prisma.event.create({
@@ -22,6 +25,8 @@ export async function POST(req: NextRequest) {
       institutionAddress,
       venue,
       hasTwoPhases: hasTwoPhases !== undefined ? hasTwoPhases : false,
+      phases: phaseList,
+      currentPhase: resolveCurrentPhase(phaseList),
       eventType: eventType || 'PAGEANT',
       separateGenders: separateGenders || false,
       separateTalent: separateTalent || false,

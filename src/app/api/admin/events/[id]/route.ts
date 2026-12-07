@@ -4,6 +4,7 @@ import { notifyJudgeViews, notifyListChanged } from "@/lib/realtimeNotify";
 
 import { normalizeOvertimeRuleInput } from "@/lib/lateDeduction";
 import { normalizeGenderOrder } from "@/lib/gender";
+import { normalizePhasesInput, resolveCurrentPhase, storedPhases } from "@/lib/phases";
 
 const prisma = new PrismaClient();
 
@@ -20,11 +21,20 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, finalistsCount, hasTwoPhases, tieBreakingStrategy, minScorePercent, eventType, timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp } = await req.json();
+  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, minScorePercent, eventType, timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp } = await req.json();
   const { id } = await params;
   if (!name || !date || !id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
+
+  // The admin may add, rename, reorder or delete phases here. The current phase
+  // must keep pointing at one of the phases that still exist, otherwise the
+  // judges would be left on a phase the contest no longer has.
+  const phaseList = phases !== undefined ? normalizePhasesInput(phases) : null;
+  const existing = await prisma.event.findUnique({ where: { id: Number(id) } });
+  const nextCurrentPhase = phaseList
+    ? resolveCurrentPhase(phaseList, existing?.currentPhase)
+    : undefined;
   const event = await prisma.event.update({
     where: { id: Number(id) },
     data: {
@@ -40,6 +50,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       ...(genderOrder !== undefined && { genderOrder: normalizeGenderOrder(genderOrder) }),
       ...(finalistsCount !== undefined && { finalistsCount }),
       ...(hasTwoPhases !== undefined && { hasTwoPhases }),
+      ...(phaseList && { phases: phaseList }),
+      ...(nextCurrentPhase !== undefined && { currentPhase: nextCurrentPhase }),
       ...(tieBreakingStrategy && { tieBreakingStrategy }),
       ...(minScorePercent !== undefined && {
         minScorePercent: Math.max(1, Math.min(100, Number(minScorePercent) || 70)),
@@ -69,6 +81,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params;
   if (!id || !currentPhase) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
+  }
+
+  // Only a phase this event actually has may be switched to
+  const eventBefore = await prisma.event.findUnique({ where: { id: Number(id) } });
+  if (!eventBefore) {
+    return NextResponse.json({ error: "Event not found" }, { status: 404 });
+  }
+  const allowed = storedPhases(eventBefore).map((phase) => phase.id);
+  if (!allowed.includes(currentPhase)) {
+    return NextResponse.json(
+      { error: "That phase is not part of this event" },
+      { status: 400 }
+    );
   }
   const event = await prisma.event.update({
     where: { id: Number(id) },

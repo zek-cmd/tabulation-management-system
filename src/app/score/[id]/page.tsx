@@ -1,5 +1,7 @@
 "use client";
 import { getApiUrl } from "@/lib/api";
+import { isPhaseLocked, withPhaseLock, type LockedPhaseMap } from "@/lib/judgeLocks";
+import { isMultiPhase, phaseRoundLabel, phaseOptions, storedPhases, type EventPhase } from "@/lib/phases";
 import { minScoreFor, DEFAULT_MIN_SCORE_PERCENT } from "@/lib/scoreLimits";
 import { GENDERS, GENDER_GROUP_LABELS, genderOrderList, genderKey, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
 import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
@@ -59,8 +61,8 @@ interface Score {
 export default function JudgeScorePage() {
   const params = useParams();
   const judgeId = params?.id;
-  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; genderOrder?: string; separateTalent: boolean; hasTwoPhases: boolean; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number } | null>(null);
-  const [judge, setJudge] = useState<{ id: number; name: string; number: number; lockedPreliminary: boolean; lockedFinal: boolean } | null>(null);
+  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; genderOrder?: string; separateTalent: boolean; hasTwoPhases: boolean; phases?: EventPhase[] | null; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number } | null>(null);
+  const [judge, setJudge] = useState<{ id: number; name: string; number: number; lockedPreliminary: boolean; lockedFinal: boolean; lockedPhases?: LockedPhaseMap | null } | null>(null);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [filteredContestants, setFilteredContestants] = useState<Contestant[]>([]);
   // How the judge's sheet is ordered. Number first by default; contestants
@@ -290,7 +292,7 @@ export default function JudgeScorePage() {
       setContestants(allContestants);
 
       // Apply finalist filtering if in final phase and conditions are met
-      if (eventData[0].currentPhase === 'FINAL' && eventData[0].hasTwoPhases && eventData[0].finalistsCount) {
+      if (eventData[0].currentPhase === storedPhases(eventData[0]).at(-1)?.id && eventData[0].hasTwoPhases && eventData[0].finalistsCount) {
         const finalists = await determineFinalists(foundJudge.eventId, eventData[0].finalistsCount, eventData[0].separateGenders, allContestants, eventData[0].tieBreakingStrategy);
         setFilteredContestants(finalists);
       } else {
@@ -326,8 +328,7 @@ export default function JudgeScorePage() {
       console.log("Judge lock changed event received:", data);
       // Only update if this event is for the current judge
       if (judgeId && parseInt(judgeId.toString()) === data.judgeId) {
-        const fieldName = data.phase === 'PRELIMINARY' ? 'lockedPreliminary' : 'lockedFinal';
-        setJudge(prev => prev ? { ...prev, [fieldName]: data.locked } : null);
+        setJudge(prev => prev ? { ...prev, lockedPhases: withPhaseLock(prev, data.phase, data.locked) } : null);
       }
     };
 
@@ -438,7 +439,7 @@ export default function JudgeScorePage() {
   useEffect(() => {
     if (!event || !contestants.length) return;
 
-    if (event.currentPhase === 'FINAL' && event.hasTwoPhases && event.finalistsCount) {
+    if (event.currentPhase === storedPhases(event).at(-1)?.id && event.hasTwoPhases && event.finalistsCount) {
       determineFinalists(event.id, event.finalistsCount, event.separateGenders, contestants, event.tieBreakingStrategy)
         .then(finalists => setFilteredContestants(finalists));
     } else {
@@ -921,7 +922,7 @@ export default function JudgeScorePage() {
   // Helper function to get current lock status
   const isJudgeLocked = () => {
     if (!judge || !event) return false;
-    return event.currentPhase === 'PRELIMINARY' ? judge.lockedPreliminary : judge.lockedFinal;
+    return isPhaseLocked(judge, event.currentPhase);
   };
 
   // A contestant's fields are locked once this judge submitted them.
@@ -1019,7 +1020,7 @@ export default function JudgeScorePage() {
                 {event.name}
               </h1>
               <div className="text-sm text-muted-foreground">
-                {event.hasTwoPhases && <>Current Phase: {event.currentPhase === 'PRELIMINARY' ? 'Preliminary Round' : 'Final Round'}</>}
+                {isMultiPhase(event) && <>Current Phase: {phaseRoundLabel(phaseOptions(event), event.currentPhase)}</>}
               </div>
             </div>
           </div>

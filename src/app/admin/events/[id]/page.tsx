@@ -13,6 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Toaster } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { GENDERS } from "@/lib/gender";
+import { isPhaseLocked, lockedPhaseMap, withPhaseLock, type LockedPhaseMap } from "@/lib/judgeLocks";
+import { isMultiPhase, phaseOptions, phaseRoundLabel, storedPhases } from "@/lib/phases";
 import { RawScoresTable } from "@/components/RawScoresTable";
 import { SubmittedScoresUnlock } from "@/components/SubmittedScoresUnlock";
 import { useRealtimeData } from "@/lib/useRealtimeData";
@@ -41,6 +43,7 @@ type Event = {
   status: string;
   currentPhase: string;
   hasTwoPhases: boolean;
+  phases?: { id: string; name: string }[] | null;
   separateGenders: boolean;
   separateTalent: boolean;
   finalistsCount: number;
@@ -53,6 +56,7 @@ type Judge = {
   name: string;
   lockedPreliminary: boolean;
   lockedFinal: boolean;
+  lockedPhases?: LockedPhaseMap | null;
 };
 
 export default function EventDetailsPage() {
@@ -139,13 +143,13 @@ export default function EventDetailsPage() {
 
   // Helper function to check if there are unresolved ties that prevent phase advancement
   const checkForUnresolvedTies = useCallback(async (): Promise<boolean> => {
-    if (!event || !event.hasTwoPhases || event.currentPhase !== 'PRELIMINARY') return false;
+    if (!event || !isMultiPhase(event) || event.currentPhase !== storedPhases(event)[0]?.id) return false;
 
     // For manual selection strategy, check if there are actual ties that need manual resolution
     if (event.tieBreakingStrategy === 'MANUAL_SELECTION') {
       try {
         // Get raw scores to calculate averages and detect ties
-        const scoresRes = await fetch(getApiUrl(`/api/raw-scores?eventId=${event.id}&phase=PRELIMINARY`));
+        const scoresRes = await fetch(getApiUrl(`/api/raw-scores?eventId=${event.id}&phase=${storedPhases(event)[0]?.id ?? 'PRELIMINARY'}`));
         if (!scoresRes.ok) return false; // If can't get scores, assume no ties
         
         const scoresData = await scoresRes.json();
@@ -251,7 +255,7 @@ export default function EventDetailsPage() {
 
   // Real-time polling for tie status changes
   useEffect(() => {
-    if (!event || !event.hasTwoPhases || event.currentPhase !== 'PRELIMINARY') return;
+    if (!event || !isMultiPhase(event) || event.currentPhase !== storedPhases(event)[0]?.id) return;
 
     let timer: NodeJS.Timeout | null = null;
     let cancelled = false;
@@ -294,30 +298,29 @@ export default function EventDetailsPage() {
   };
 
   const handleJudgeLockToggle = async (judgeId: number, locked: boolean, phase: string) => {
-    // Determine which field to update based on phase
-    const fieldName = phase === "PRELIMINARY" ? "lockedPreliminary" : "lockedFinal";
-
     // Update local state immediately for instant UI feedback
     setJudges(prevJudges =>
       prevJudges.map(judge =>
-        judge.id === judgeId ? { ...judge, [fieldName]: locked } : judge
+        judge.id === judgeId
+          ? { ...judge, lockedPhases: withPhaseLock(judge, phase, locked) }
+          : judge
       )
     );
 
-    // Send API request
+    // The API stores one closed-sheet flag per phase, so any phase the admin wrote works
     const res = await fetch(getApiUrl(`/api/admin/judges/${judgeId}`), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [fieldName]: locked }),
+      body: JSON.stringify({ phase, locked }),
     });
 
-    if (res.ok) {
-      // Success - local state already updated
-    } else {
+    if (!res.ok) {
       // Revert local state on error
       setJudges(prevJudges =>
         prevJudges.map(judge =>
-          judge.id === judgeId ? { ...judge, [fieldName]: !locked } : judge
+          judge.id === judgeId
+            ? { ...judge, lockedPhases: withPhaseLock(judge, phase, !locked) }
+            : judge
         )
       );
     }
@@ -326,9 +329,10 @@ export default function EventDetailsPage() {
   const handlePhaseChange = async (newPhase: string) => {
     if (!event) return;
 
-    // If switching to FINAL phase with unresolved ties, silently prevent
-    if (newPhase === 'FINAL' && event.currentPhase === 'PRELIMINARY' && hasUnresolvedTies) {
-      return; // Disabled items shouldn't trigger this, but just in case
+    // Ties in the first phase must be settled before moving on to a later one
+    const firstPhaseId = storedPhases(event)[0]?.id;
+    if (hasUnresolvedTies && newPhase !== firstPhaseId) {
+      return;
     }
 
     // Update local state immediately
@@ -399,15 +403,16 @@ export default function EventDetailsPage() {
                 </div>
               </div>
               <div className="flex items-center">
-                {event.hasTwoPhases && (
+                {isMultiPhase(event) && (
                   <div className="flex flex-col items-end gap-1">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium hidden md:inline">Contest Phase:</span>
                       <Select 
                         value={event.currentPhase} 
                         onValueChange={(value) => {
-                          // Prevent changing to FINAL if there are unresolved ties
-                          if (value === 'FINAL' && hasUnresolvedTies) {
+                          // Ties in the first phase must be settled before moving on
+                          const firstPhaseId = storedPhases(event)[0]?.id;
+                          if (hasUnresolvedTies && value !== firstPhaseId) {
                             return;
                           }
                           handlePhaseChange(value);
@@ -417,14 +422,16 @@ export default function EventDetailsPage() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="PRELIMINARY">Preliminary</SelectItem>
-                          <SelectItem 
-                            value="FINAL" 
-                            disabled={hasUnresolvedTies}
-                            className={hasUnresolvedTies ? "opacity-50 cursor-not-allowed" : ""}
-                          >
-                            Final
-                          </SelectItem>
+                          {phaseOptions(event).map((phase, index) => (
+                            <SelectItem
+                              key={phase.id}
+                              value={phase.id}
+                              disabled={index > 0 && hasUnresolvedTies}
+                              className={index > 0 && hasUnresolvedTies ? "opacity-50 cursor-not-allowed" : ""}
+                            >
+                              {phase.name}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
@@ -453,14 +460,14 @@ export default function EventDetailsPage() {
                 <TabsTrigger 
                   value="scores" 
                   className={`flex items-center gap-2 ${
-                    hasUnresolvedTies && event.currentPhase === 'PRELIMINARY' 
+                    hasUnresolvedTies && event.currentPhase === storedPhases(event)[0]?.id 
                       ? 'pulse-warning' 
                       : ''
                   }`}
                 >
                   <ClipboardList className="w-4 h-4" />
                   Scores
-                  {hasUnresolvedTies && event.currentPhase === 'PRELIMINARY' && (
+                  {hasUnresolvedTies && event.currentPhase === storedPhases(event)[0]?.id && (
                     <span className="ml-1 text-amber-600">⚠️</span>
                   )}
                 </TabsTrigger>
@@ -484,8 +491,7 @@ export default function EventDetailsPage() {
 
                 {/* Criteria Tab */}
                 <TabsContent value="criteria" className="h-full">
-                  <CriteriaTab event={event} currentPhase={event.currentPhase} />
-                </TabsContent>
+                  <CriteriaTab event={event} currentPhase={event.currentPhase} />                </TabsContent>
 
                 {/* Scores Tab */}
                 <TabsContent value="scores" className="h-full">
@@ -500,6 +506,7 @@ export default function EventDetailsPage() {
                     event={event}
                     onTieStatusChange={refreshTieStatus}
                     hasUnresolvedTies={hasUnresolvedTies}
+                    phaseNames={phaseOptions(event)}
                   />
                 </TabsContent>
 
@@ -510,6 +517,7 @@ export default function EventDetailsPage() {
                     categoriesLoading={categoriesLoading}
                     eventId={id}
                     event={event}
+                    phaseNames={phaseOptions(event)}
                   />
                 </TabsContent>
               </div>
@@ -521,7 +529,7 @@ export default function EventDetailsPage() {
               >
                 <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                   <DialogTitle className="text-lg">
-                    Raw Scores for Judge {selectedJudge?.number} - {selectedJudge?.name} ({selectedPhase === "PRELIMINARY" ? "Preliminary Round" : "Final Round"})
+                    Raw Scores for Judge {selectedJudge?.number} - {selectedJudge?.name} ({phaseRoundLabel(phaseOptions(event), selectedPhase)})
                   </DialogTitle>
                 </DialogHeader>
                 {selectedJudge && (

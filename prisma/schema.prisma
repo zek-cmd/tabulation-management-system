@@ -17,8 +17,14 @@ model Event {
   venue       String?
   logoUrl     String?
   status      EventStatus @default(ACTIVE)
-  currentPhase Phase      @default(PRELIMINARY)
+  // currentPhase holds the id of one of the event's own phases (see phases).
+  // It is plain text now, because the admin writes the phases themselves.
+  currentPhase String     @default("PRELIMINARY")
+  // Multi-phase mode. When false the contest runs in one phase only.
   hasTwoPhases Boolean    @default(false)
+  // The phases the admin wrote, as JSON: [{"id":"PRELIMINARY","name":"Preliminary"}]
+  // The id never changes once saved, so criteria and scores stay attached.
+  phases       Json?
   eventType   EventType @default(PAGEANT)
   separateGenders Boolean @default(false)
   separateTalent Boolean  @default(false)
@@ -63,11 +69,6 @@ enum Sex {
   MIX
 }
 
-enum Phase {
-  PRELIMINARY
-  FINAL
-}
-
 enum TieBreakingStrategy {
   INCLUDE_TIES       // Allow more finalists if tied (most fair)
   TOTAL_SCORE        // Use preliminary total score as tiebreaker
@@ -98,8 +99,11 @@ model Judge {
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
   eventId Int
   scores  Score[]
+  // Closed sheets, per phase id. The two older booleans are still read for
+  // sheets closed before phases became editable.
   lockedPreliminary Boolean @default(false)
   lockedFinal Boolean @default(false)
+  lockedPhases Json?
   scoreSubmissions ScoreSubmission[]
 
   @@map("judge")
@@ -112,7 +116,7 @@ model Criteria {
   weight     Float?
   event      Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
   eventId    Int
-  phase      Phase      @default(PRELIMINARY)
+  phase      String     @default("PRELIMINARY")
   parentId   Int?       // null for main criteria, set for sub-criteria
   parent     Criteria?  @relation("SubCriteria", fields: [parentId], references: [id])
   subCriterias Criteria[] @relation("SubCriteria")
@@ -134,7 +138,7 @@ model Score {
   criteriaId   Int
   event        Event     @relation(fields: [eventId], references: [id])
   eventId      Int
-  phase        Phase     @default(PRELIMINARY)
+  phase        String    @default("PRELIMINARY")
 
   @@map("score")
 }
@@ -150,7 +154,7 @@ model ScoreSubmission {
   contestantId Int
   event        Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   eventId      Int
-  phase        Phase    @default(PRELIMINARY)
+  phase        String   @default("PRELIMINARY")
   submittedAt  DateTime @default(now())
 
   @@unique([judgeId, contestantId, phase])

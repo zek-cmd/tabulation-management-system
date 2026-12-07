@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Phase } from "@prisma/client";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
 import { minScoreFor, DEFAULT_MIN_SCORE_PERCENT } from "@/lib/scoreLimits";
 
@@ -16,7 +15,7 @@ export async function GET(req: NextRequest) {
     where: { 
       judgeId: Number(judgeId), 
       eventId: Number(eventId),
-      phase: phase as Phase
+      phase: phase
     },
   });
   return NextResponse.json(scores);
@@ -43,7 +42,7 @@ export async function POST(req: NextRequest) {
       where: {
         judgeId: Number(judgeId),
         contestantId: Number(contestantId),
-        phase: scorePhase as Phase,
+        phase: scorePhase,
       },
       select: { id: true },
     });
@@ -84,7 +83,7 @@ export async function POST(req: NextRequest) {
     where: {
       judgeId: Number(judgeId),
       eventId: Number(eventId),
-      phase: scorePhase as Phase,
+      phase: scorePhase,
       // Submitting one contestant must never wipe the others
       ...(contestantId ? { contestantId: Number(contestantId) } : {}),
     },
@@ -97,7 +96,7 @@ export async function POST(req: NextRequest) {
       judgeId: Number(judgeId),
       criteriaId: Number(s.subCriteriaId),
       eventId: Number(eventId),
-      phase: scorePhase as Phase,
+      phase: scorePhase,
     })),
   });
   // Remember that this contestant is done, which is what locks their row on the judge screen.
@@ -107,7 +106,7 @@ export async function POST(req: NextRequest) {
         judgeId_contestantId_phase: {
           judgeId: Number(judgeId),
           contestantId: Number(contestantId),
-          phase: scorePhase as Phase,
+          phase: scorePhase,
         },
       },
       update: { submittedAt: new Date() },
@@ -115,7 +114,7 @@ export async function POST(req: NextRequest) {
         judgeId: Number(judgeId),
         contestantId: Number(contestantId),
         eventId: Number(eventId),
-        phase: scorePhase as Phase,
+        phase: scorePhase,
       },
     });
   }

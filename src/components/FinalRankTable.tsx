@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { getApiUrl } from "@/lib/api";
+import { storedPhases } from "@/lib/phases";
 import { useRealtimeData } from "@/lib/useRealtimeData";
 import { genderKey, GENDER_GROUP_LABELS, GENDER_ORDER } from "@/lib/gender";
 import { formatDuration } from "@/lib/lateDeduction";
@@ -40,6 +41,8 @@ interface FinalRankTableProps {
     finalistsCount: number;
     currentPhase: string;
     hasTwoPhases: boolean;
+    /** The phases the admin wrote for this contest */
+    phases?: unknown;
     tieBreakingStrategy?: string;
     // The event's own over-time deduction rule.
     timeLimitSeconds?: number | null;
@@ -167,7 +170,7 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
       return allContestants;
     }
 
-    if (targetPhase === "PRELIMINARY") {
+    if (targetPhase === storedPhases(eventSettings)[0]?.id) {
       return allContestants;
     }
 

@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetFooter } from "@/components/ui/sheet";
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
+import { phaseLabel, phaseOptions } from "@/lib/phases";
 import { GENDER_GROUP_LABELS, genderOrderList, genderKey, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
 import { compareByNumberThenName } from "@/lib/contestantSort";
 import { Music } from "lucide-react";
@@ -52,6 +53,9 @@ interface TalentScoreSheetProps {
   event?: {
     separateGenders?: boolean;
     genderOrder?: string;
+    phases?: unknown;
+    hasTwoPhases?: boolean;
+    currentPhase?: string;
   };
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -211,7 +215,7 @@ export function TalentScoreSheet({ eventId, currentPhase = "PRELIMINARY", judges
         <SheetHeader className="sticky top-0 bg-background z-20 border-b p-4">
           <SheetTitle className="flex items-center gap-2">
             <Music className="w-5 h-5" />
-            Encode Talent Scores - {currentPhase === "PRELIMINARY" ? "Preliminary" : "Final"} Round
+                          {phaseLabel(phaseOptions(event), currentPhase)} Scores
           </SheetTitle>
           
           {/* Judge Selector */}

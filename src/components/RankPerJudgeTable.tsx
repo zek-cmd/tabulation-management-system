@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { getApiUrl } from "@/lib/api";
+import { storedPhases } from "@/lib/phases";
 import { useRealtimeData } from "@/lib/useRealtimeData";
 import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
 import { computeFinalScore } from "@/lib/finalScore";
@@ -36,6 +37,8 @@ interface RankPerJudgeTableProps {
     finalistsCount: number;
     currentPhase: string;
     hasTwoPhases: boolean;
+    /** The phases the admin wrote for this contest */
+    phases?: unknown;
     tieBreakingStrategy?: string;
   } | null;
 }
@@ -130,7 +133,7 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
       return allContestants;
     }
 
-    if (targetPhase === "PRELIMINARY") {
+    if (targetPhase === storedPhases(eventSettings)[0]?.id) {
       return allContestants;
     }
 

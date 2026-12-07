@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyJudgeViews, notifyListChanged } from "@/lib/realtimeNotify";
+import { withPhaseLock } from "@/lib/judgeLocks";
 
 type RouteParams = Promise<{ id: string }>;
 
@@ -65,7 +66,39 @@ export async function PATCH(req: NextRequest, { params }: { params: RouteParams 
   const { id } = await params;
   const judgeId = Number(id);
   const updates = await req.json();
-  
+
+  // Closing or opening one phase is sent as { phase, locked } and stored in the
+  // judge's per-phase record, so the phases the admin wrote all work the same.
+  const targetPhase: string | undefined = updates.phase;
+  const targetLocked: boolean | undefined = updates.locked;
+
+  if (targetPhase !== undefined && targetLocked !== undefined) {
+    try {
+      const before = await prisma.judge.findUnique({ where: { id: judgeId } });
+      if (!before) {
+        return NextResponse.json({ error: "Judge not found" }, { status: 404 });
+      }
+
+      const map = withPhaseLock(before, targetPhase, targetLocked);
+      const judge = await prisma.judge.update({
+        where: { id: judgeId },
+        data: { lockedPhases: map },
+      });
+
+      if (targetLocked === false) {
+        await notifyJudgeViews(req, judge.eventId, "scores");
+      }
+
+      console.log(`Making HTTP request to emit judge lock change: /api/emit-judge-lock-change/${judge.eventId}/${judgeId}/${targetPhase}/${targetLocked}`);
+      fetch(`http://localhost:${process.env.PORT || 3000}/tabulation/api/emit-judge-lock-change/${judge.eventId}/${judgeId}/${targetPhase}/${targetLocked}`)
+        .catch(err => console.error('Failed to emit judge lock change:', err));
+
+      return NextResponse.json(judge);
+    } catch {
+      return NextResponse.json({ error: "Failed to update judge" }, { status: 500 });
+    }
+  }
+
   try {
     const judge = await prisma.judge.update({
       where: { id: judgeId },

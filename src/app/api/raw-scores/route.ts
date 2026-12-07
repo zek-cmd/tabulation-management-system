@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Phase } from "@prisma/client";
 
 // Returns all raw scores for the selected event, grouped by contestant and judge
 export async function GET(req: NextRequest) {
@@ -53,7 +52,7 @@ export async function GET(req: NextRequest) {
     prisma.criteria.findMany({ 
       where: { 
         eventId: event.id, 
-        ...(phaseParam && { phase: phaseParam as Phase })
+        ...(phaseParam && { phase: phaseParam })
       } 
     }),
   ]);
@@ -62,7 +61,7 @@ export async function GET(req: NextRequest) {
   const scores = await prisma.score.findMany({
     where: { 
       eventId: event.id, 
-      ...(phaseParam && { phase: phaseParam as Phase })
+      ...(phaseParam && { phase: phaseParam })
     },
     include: { contestant: true, judge: true, criteria: true },
   });

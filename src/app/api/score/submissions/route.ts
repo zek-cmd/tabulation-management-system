@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Phase } from "@prisma/client";
 
 // GET: which contestants this judge has already submitted for a phase.
 // The judge screen locks exactly these rows and leaves the rest open.
@@ -15,7 +14,7 @@ export async function GET(req: NextRequest) {
     where: {
       judgeId: Number(judgeId),
       eventId: Number(eventId),
-      phase: phase as Phase,
+      phase: phase,
     },
     select: { contestantId: true, submittedAt: true },
   });

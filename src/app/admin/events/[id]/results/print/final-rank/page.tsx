@@ -1,5 +1,6 @@
 "use client";
 import { getApiUrl } from "@/lib/api";
+import { isMultiPhase, phaseLabel, storedPhases } from "@/lib/phases";
 
 import React, { useEffect, useState, useMemo } from "react";
 import { PrintHeader } from "@/components/print-header";
@@ -11,7 +12,7 @@ export default function PrintFinalRankPage() {
   const searchParams = useSearchParams();
   const eventId = Array.isArray(params.id) ? params.id[0] : params.id;
   const [data, setData] = useState<{event: unknown, judges: {id: number, name: string, number: number}[], contestants: unknown[]} | null>(null);
-  const [eventSettings, setEventSettings] = useState<{separateGenders: boolean, finalistsCount: number, currentPhase: string, hasTwoPhases: boolean} | null>(null);
+  const [eventSettings, setEventSettings] = useState<{separateGenders: boolean, finalistsCount: number, currentPhase: string, hasTwoPhases: boolean, phases?: unknown} | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Determine phase: use parameter if provided, otherwise use event's current phase
@@ -35,7 +36,8 @@ export default function PrintFinalRankPage() {
         separateGenders: eventData.separateGenders || false,
         finalistsCount: eventData.finalistsCount || 5,
         currentPhase: eventData.currentPhase || 'PRELIMINARY',
-        hasTwoPhases: eventData.hasTwoPhases || false
+        hasTwoPhases: eventData.hasTwoPhases || false,
+        phases: eventData.phases || null
       });
       setLoading(false);
     });
@@ -60,7 +62,11 @@ export default function PrintFinalRankPage() {
     <div className="min-h-screen p-8 print:bg-white print:text-black flex flex-col items-center">
       <PrintHeader event={isEventType(data.event) ? data.event : null} />
       <div className="w-full max-w-5xl">
-        <h1 className="text-2xl font-bold mb-4 text-center">{eventSettings?.hasTwoPhases ? (phase === "PRELIMINARY" ? "Preliminary Rank" : "Final Rank") : "Final Rank"}</h1>
+        <h1 className="text-2xl font-bold mb-4 text-center">
+          {eventSettings && isMultiPhase(eventSettings)
+            ? `${phaseLabel(storedPhases(eventSettings), phase)} Rank`
+            : "Final Rank"}
+        </h1>
         <FinalRankTable eventId={parseInt(eventId!)} phase={phase} eventSettings={eventSettings} />
         {/* Judges Footer: 3 per row */}
         <div className="w-full mt-16 print:mt-12 flex flex-col items-center">

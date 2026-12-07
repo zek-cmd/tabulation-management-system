@@ -47,7 +47,8 @@ export default async function PrintCategoryResultsPage({ params, searchParams }:
     separateGenders: eventData.separateGenders || false,
     finalistsCount: eventData.finalistsCount || 5,
     currentPhase: eventData.currentPhase || 'PRELIMINARY',
-    hasTwoPhases: eventData.hasTwoPhases || false
+    hasTwoPhases: eventData.hasTwoPhases || false,
+    phases: eventData.phases || null
   } : null;
 
   return (

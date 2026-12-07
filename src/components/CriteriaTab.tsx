@@ -8,6 +8,7 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
+import { isMultiPhase, phaseLabel, phaseOptions, type EventPhase } from "@/lib/phases";
 import { ListChecks, Edit, Trash2, Plus, X } from "lucide-react";
 
 type Event = {
@@ -19,6 +20,7 @@ type Event = {
   venue?: string;
   status: string;
   hasTwoPhases?: boolean;
+  phases?: EventPhase[] | null;
   minScorePercent?: number;
 };
 
@@ -49,6 +51,11 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
   const [criterias, setCriterias] = useState<MainCriteria[]>([]);
   const [criteriaLoading, setCriteriaLoading] = useState(false);
   const [selectedViewPhase, setSelectedViewPhase] = useState<string>(currentPhase);
+
+  // The phases the admin wrote for this contest, used for every label and option
+  const phases = phaseOptions(event);
+  const multiPhase = isMultiPhase(event);
+  const multiPhaseWithChoices = multiPhase && phases.length > 1;
 
   // Minimum score a judge may give, as a share of each criteria's weight (per event)
   const [minScorePercent, setMinScorePercent] = useState<string>(
@@ -98,7 +105,6 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
   const [addMainCriteriaOpen, setAddMainCriteriaOpen] = useState(false);
   const [newMainCriteriaName, setNewMainCriteriaName] = useState("");
   const [newMainCriteriaWeight, setNewMainCriteriaWeight] = useState("");
-  const [newMainCriteriaIdentifier, setNewMainCriteriaIdentifier] = useState("");
   const [newMainCriteriaPhase, setNewMainCriteriaPhase] = useState("PRELIMINARY");
   const [addMainCriteriaError, setAddMainCriteriaError] = useState("");
 
@@ -114,7 +120,6 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
   const [editingMainCriteria, setEditingMainCriteria] = useState<MainCriteria | null>(null);
   const [editMainCriteriaName, setEditMainCriteriaName] = useState("");
   const [editMainCriteriaWeight, setEditMainCriteriaWeight] = useState("");
-  const [editMainCriteriaIdentifier, setEditMainCriteriaIdentifier] = useState("");
   const [editMainCriteriaError, setEditMainCriteriaError] = useState("");
 
   // Edit Sub Criteria Dialog
@@ -171,7 +176,6 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
   const openEditMainCriteria = (criteria: MainCriteria) => {
     setEditingMainCriteria(criteria);
     setEditMainCriteriaName(criteria.name);
-    setEditMainCriteriaIdentifier(criteria.identifier || "");
     setEditMainCriteriaWeight(
       criteria.weight === null || criteria.weight === undefined ? "" : String(criteria.weight)
     );
@@ -196,7 +200,6 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: editMainCriteriaName,
-        identifier: editMainCriteriaIdentifier,
         weight: editMainCriteriaWeight === "" ? null : parseFloat(editMainCriteriaWeight)
       }),
     });
@@ -283,7 +286,6 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: newMainCriteriaName,
-        identifier: newMainCriteriaIdentifier,
         weight: newMainCriteriaWeight === "" ? null : parseFloat(newMainCriteriaWeight),
         eventId: event.id,
         phase: newMainCriteriaPhase
@@ -294,7 +296,6 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
       setAddMainCriteriaOpen(false);
       setNewMainCriteriaName("");
       setNewMainCriteriaWeight("");
-      setNewMainCriteriaIdentifier("");
       fetchCriteria();
       toast.success("Main criteria added successfully");
     } else {
@@ -362,22 +363,25 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
           <div className="flex items-center gap-2 font-semibold text-lg">
             <ListChecks className="w-5 h-5 hidden md:flex" />
             <span className="hidden md:inline">Criteria</span>
-            {event?.hasTwoPhases && (
+            {multiPhase && (
               <span className="text-sm text-muted-foreground hidden md:inline">
-                 {selectedViewPhase === "ALL" ? "All Phases" : selectedViewPhase === "PRELIMINARY" ? "Preliminary Round" : "Final Round"}
+                 {selectedViewPhase === "ALL" ? "All Phases" : phaseLabel(phases, selectedViewPhase)}
               </span>
             )}
           </div>
           <div className="flex items-center gap-2">
-            {event?.hasTwoPhases && (
+            {multiPhaseWithChoices && (
               <Select value={selectedViewPhase} onValueChange={setSelectedViewPhase}>
                 <SelectTrigger className="w-40" size="sm">
                   <SelectValue placeholder="View phase" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">All Phases</SelectItem>
-                  <SelectItem value="PRELIMINARY">Preliminary</SelectItem>
-                  <SelectItem value="FINAL">Final</SelectItem>
+                  {phases.map((phase) => (
+                    <SelectItem key={phase.id} value={phase.id}>
+                      {phase.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             )}
@@ -386,12 +390,11 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
               if (!open) {
                 setNewMainCriteriaName("");
                 setNewMainCriteriaWeight("");
-                setNewMainCriteriaIdentifier("");
-                setNewMainCriteriaPhase("PRELIMINARY");
+                setNewMainCriteriaPhase(phases[0]?.id ?? "PRELIMINARY");
                 setAddMainCriteriaError("");
               } else {
                 // When opening, default to the currently selected view phase
-                setNewMainCriteriaPhase(selectedViewPhase === "ALL" ? "PRELIMINARY" : selectedViewPhase);
+                setNewMainCriteriaPhase(selectedViewPhase === "ALL" ? (phases[0]?.id ?? "PRELIMINARY") : selectedViewPhase);
               }
             }}>
               <DialogTrigger asChild>
@@ -431,27 +434,16 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
                     />
                   </div>
                   <div>
-                    <Select value={newMainCriteriaIdentifier} onValueChange={setNewMainCriteriaIdentifier}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select identifier (optional)" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="best-in-talent">Best in Talent</SelectItem>
-                        <SelectItem value="best-in-interview">Best in Interview</SelectItem>
-                        <SelectItem value="best-in-gown">Best in Gown</SelectItem>
-                        <SelectItem value="best-in-swimsuit">Best in Swimsuit</SelectItem>
-                        <SelectItem value="best-in-sportswear">Best in Sportswear</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
                     <Select value={newMainCriteriaPhase} onValueChange={setNewMainCriteriaPhase}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select phase" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="PRELIMINARY">Preliminary</SelectItem>
-                        <SelectItem value="FINAL">Final</SelectItem>
+                        {phases.map((phase) => (
+                          <SelectItem key={phase.id} value={phase.id}>
+                            {phase.name}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -493,7 +485,7 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
               }, {} as Record<string, MainCriteria[]>);
 
               const phasesToShow = selectedViewPhase === "ALL" 
-                ? ["PRELIMINARY", "FINAL"] 
+                ? phases.map((phase) => phase.id)
                 : [selectedViewPhase];
 
               return phasesToShow.map(phase => {
@@ -504,9 +496,9 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
                 
                 return (
                   <div key={phase} className="space-y-2">
-                    {event?.hasTwoPhases ? (
+                    {multiPhase ? (
                       <h3 className="text-lg font-semibold text-center border-b pb-2">
-                        {phase === "PRELIMINARY" ? "Preliminary Round" : "Final Round"} Criteria ({totalPercentage}%)
+                        {phaseLabel(phases, phase)} Criteria ({totalPercentage}%)
                       </h3>
                     ) : (
                       <h3 className="text-sm font-semibold text-center border-b pb-2">
@@ -518,7 +510,7 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
                         return (
                           <li key={criteria.id} className="bg-background rounded border p-4">
                             <div className="font-semibold flex items-center justify-between">
-                                <span>{criteria.name} {pieceWeight(criteria) > 0 && <span className="text-xs text-muted-foreground">({pieceWeight(criteria)}%)</span>} {criteria.identifier && <span className="text-xs text-muted-foreground">({criteria.identifier})</span>}</span>
+                                <span>{criteria.name} {pieceWeight(criteria) > 0 && <span className="text-xs text-muted-foreground">({pieceWeight(criteria)}%)</span>}</span>
                               <div className="flex gap-2">
                                 <Button
                                   variant="outline"
@@ -682,20 +674,6 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
                 value={editMainCriteriaWeight}
                 onChange={e => setEditMainCriteriaWeight(e.target.value)}
               />
-            </div>
-            <div>
-              <Select value={editMainCriteriaIdentifier} onValueChange={setEditMainCriteriaIdentifier}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select identifier (optional)" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="best-in-talent">Best in Talent</SelectItem>
-                  <SelectItem value="best-in-interview">Best in Interview</SelectItem>
-                  <SelectItem value="best-in-gown">Best in Gown</SelectItem>
-                  <SelectItem value="best-in-swimsuit">Best in Swimsuit</SelectItem>
-                  <SelectItem value="best-in-sportswear">Best in Sportswear</SelectItem>
-                </SelectContent>
-              </Select>
             </div>
             {editMainCriteriaError && (
               <div className="text-destructive text-sm">{editMainCriteriaError}</div>

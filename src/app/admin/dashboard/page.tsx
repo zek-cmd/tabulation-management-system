@@ -14,6 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key } from "lucide-react";
 import { GenderOrderSelect } from "@/components/GenderOrderSelect";
+import { PhaseEditor } from "@/components/PhaseEditor";
+import { DEFAULT_PHASES, type EventPhase, storedPhases } from "@/lib/phases";
 
 type EventSummary = {
   id: number;
@@ -49,11 +51,14 @@ export default function AdminDashboard() {
   const [editLogoUrl, setEditLogoUrl] = useState<string | null>(null);
   const [logoUploading, setLogoUploading] = useState(false);
   const [editHasTwoPhases, setEditHasTwoPhases] = useState(false);
+  // The phases this contest is run in, in the order the admin set them
+  const [editPhases, setEditPhases] = useState<EventPhase[]>(DEFAULT_PHASES);
+  // Phases that already hold scores: these cannot be deleted
+  const [editLockedPhases, setEditLockedPhases] = useState<string[]>([]);
   const [editSeparateGenders, setEditSeparateGenders] = useState(false);
   // Order of the gender groups on the judges' live sheet, as "MIX,MALE,FEMALE"
   const [editGenderOrder, setEditGenderOrder] = useState("MALE,FEMALE,MIX");
   const [editEventType, setEditEventType] = useState("PAGEANT");
-  const [editSeparateTalent, setEditSeparateTalent] = useState(false);
   const [editFinalistsCount, setEditFinalistsCount] = useState("");
   const [editTieBreakingStrategy, setEditTieBreakingStrategy] = useState("INCLUDE_TIES");
   const [editFormError, setEditFormError] = useState("");
@@ -105,10 +110,16 @@ export default function AdminDashboard() {
       if (res.ok) {
         const fullEvent = await res.json();
         setEditHasTwoPhases(fullEvent.hasTwoPhases !== undefined ? fullEvent.hasTwoPhases : false);
+        setEditPhases(storedPhases(fullEvent));
+        setEditLockedPhases([]);
+        // A phase that already carries scores must stay, so the scores are not orphaned
+        fetch(getApiUrl(`/api/admin/events/${event.id}/phase-usage`))
+          .then(r => (r.ok ? r.json() : { phases: [] }))
+          .then((usage: { phases?: string[] }) => setEditLockedPhases(usage.phases || []))
+          .catch(() => setEditLockedPhases([]));
         setEditEventType(fullEvent.eventType || "PAGEANT");
         setEditSeparateGenders(fullEvent.separateGenders || false);
         setEditGenderOrder(fullEvent.genderOrder || "MALE,FEMALE,MIX");
-        setEditSeparateTalent(fullEvent.separateTalent || false);
         setEditLogoUrl(fullEvent.logoUrl || null);
         setEditFinalistsCount(fullEvent.finalistsCount ? fullEvent.finalistsCount.toString() : "");
         setEditTieBreakingStrategy(fullEvent.tieBreakingStrategy || "INCLUDE_TIES");
@@ -120,10 +131,10 @@ export default function AdminDashboard() {
     } catch (error) {
       console.error("Failed to fetch event details:", error);
       setEditHasTwoPhases(false);
+      setEditPhases(DEFAULT_PHASES);
       setEditEventType("PAGEANT");
       setEditSeparateGenders(false);
       setEditGenderOrder("MALE,FEMALE,MIX");
-      setEditSeparateTalent(false);
       setEditFinalistsCount("");
       setEditTieBreakingStrategy("INCLUDE_TIES");
       setEditTimeLimitMinutes("10");
@@ -191,10 +202,11 @@ export default function AdminDashboard() {
         institutionAddress: editInstitutionAddress, 
         venue: editVenue,
         hasTwoPhases: editHasTwoPhases,
+        phases: editPhases,
         eventType: editEventType,
-        separateGenders: editSeparateGenders,
+        // Gender splitting only makes sense for a pageant
+        separateGenders: editEventType === "PAGEANT" ? editSeparateGenders : false,
         genderOrder: editGenderOrder,
-        separateTalent: editSeparateTalent,
         finalistsCount: editFinalistsCount ? parseInt(editFinalistsCount) : undefined,
         tieBreakingStrategy: editTieBreakingStrategy,
         timeLimitSeconds: Math.round(Number(editTimeLimitMinutes) * 60),
@@ -257,12 +269,15 @@ export default function AdminDashboard() {
   const [newInstitutionName, setNewInstitutionName] = useState("");
   const [newInstitutionAddress, setNewInstitutionAddress] = useState("");
   const [newVenue, setNewVenue] = useState("");
+  // Logo picked before the event exists: it is uploaded right after saving
+  const [newLogoFile, setNewLogoFile] = useState<File | null>(null);
+  const [newLogoPreview, setNewLogoPreview] = useState<string | null>(null);
   const [newHasTwoPhases, setNewHasTwoPhases] = useState(false);
+  const [newPhases, setNewPhases] = useState<EventPhase[]>(DEFAULT_PHASES);
   const [newSeparateGenders, setNewSeparateGenders] = useState(false);
   // Order of the gender groups on the judges' live sheet, as "MIX,MALE,FEMALE"
   const [newGenderOrder, setNewGenderOrder] = useState("MALE,FEMALE,MIX");
   const [newEventType, setNewEventType] = useState("PAGEANT");
-  const [newSeparateTalent, setNewSeparateTalent] = useState(false);
   const [newFinalistsCount, setNewFinalistsCount] = useState("");
   const [newTieBreakingStrategy, setNewTieBreakingStrategy] = useState("INCLUDE_TIES");
   // Over-time rule for a new event. Starts on the Jingle Beats rule.
@@ -284,10 +299,11 @@ export default function AdminDashboard() {
         institutionAddress: newInstitutionAddress, 
         venue: newVenue,
         hasTwoPhases: newHasTwoPhases,
+        phases: newPhases,
         eventType: newEventType,
-        separateGenders: newSeparateGenders,
+        // Gender splitting only makes sense for a pageant
+        separateGenders: newEventType === "PAGEANT" ? newSeparateGenders : false,
         genderOrder: newGenderOrder,
-        separateTalent: newSeparateTalent,
         finalistsCount: newFinalistsCount ? parseInt(newFinalistsCount) : undefined,
         tieBreakingStrategy: newTieBreakingStrategy,
         timeLimitSeconds: Math.round(Number(newTimeLimitMinutes) * 60),
@@ -297,17 +313,35 @@ export default function AdminDashboard() {
       }),
     });
     if (res.ok) {
+      // The event now has an id, so the picked logo can be attached to it
+      if (newLogoFile) {
+        try {
+          const created = await res.json();
+          const body = new FormData();
+          body.append("file", newLogoFile);
+          body.append("eventId", String(created.id));
+          const logoRes = await fetch(getApiUrl("/api/admin/logo"), { method: "POST", body });
+          if (!logoRes.ok) {
+            const logoData = await logoRes.json().catch(() => ({}));
+            toast.error(logoData.error || "Event saved, but the logo upload failed");
+          }
+        } catch {
+          toast.error("Event saved, but the logo upload failed");
+        }
+      }
       setOpen(false);
       setNewEventName("");
       setNewEventDate("");
       setNewInstitutionName("");
       setNewInstitutionAddress("");
       setNewVenue("");
+      setNewLogoFile(null);
+      setNewLogoPreview(null);
       setNewHasTwoPhases(false);
+      setNewPhases(DEFAULT_PHASES);
       setNewEventType("PAGEANT");
       setNewSeparateGenders(false);
       setNewGenderOrder("MALE,FEMALE,MIX");
-      setNewSeparateTalent(false);
       setNewFinalistsCount("");
       setNewTieBreakingStrategy("INCLUDE_TIES");
       setNewTimeLimitMinutes("10");
@@ -881,6 +915,98 @@ export default function AdminDashboard() {
                         onChange={e => setNewVenue(e.target.value)}
                       />
                     </div>
+                    <div>
+                      <label className="text-sm font-medium">Institution Logo</label>
+                      <div className="mt-2 flex items-center gap-3">
+                        <img
+                          src={
+                            newLogoPreview
+                              ? newLogoPreview
+                              : `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/favicon.ico`
+                          }
+                          alt="Institution logo"
+                          className="h-16 w-16 rounded border object-contain bg-white"
+                        />
+                        <div className="flex flex-col gap-2">
+                          <input
+                            id="new-logo-input"
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon"
+                            className="hidden"
+                            onChange={e => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (!file) return;
+                              if (newLogoPreview) URL.revokeObjectURL(newLogoPreview);
+                              setNewLogoFile(file);
+                              setNewLogoPreview(URL.createObjectURL(file));
+                            }}
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => document.getElementById("new-logo-input")?.click()}
+                            >
+                              Choose Logo
+                            </Button>
+                            {newLogoPreview && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  URL.revokeObjectURL(newLogoPreview);
+                                  setNewLogoFile(null);
+                                  setNewLogoPreview(null);
+                                }}
+                              >
+                                Remove
+                              </Button>
+                            )}
+                          </div>
+                          <span className="text-xs text-muted-foreground">
+                            PNG, JPG, WEBP or SVG, up to 2 MB. Used on printed results.
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="event-type" className="text-sm font-medium">Event Category</label>
+                      <Select value={newEventType} onValueChange={setNewEventType}>
+                        <SelectTrigger id="event-type">
+                          <SelectValue placeholder="Select event category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="PAGEANT">Pageant (with gender and grade/section)</SelectItem>
+                          <SelectItem value="GENERAL">General (drum and lyre, choral, etc.)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {newEventType === "PAGEANT" && (
+                      <div className="flex items-center space-x-2">
+                        <Switch
+                          id="separate-genders"
+                          checked={newSeparateGenders}
+                          onCheckedChange={setNewSeparateGenders}
+                        />
+                        <label htmlFor="separate-genders" className="text-sm font-medium">
+                          Separate judging by gender (Male/Female/Mix)
+                        </label>
+                      </div>
+                    )}
+                    {newEventType === "PAGEANT" && newSeparateGenders && (
+                      <div className="space-y-1">
+                        <label htmlFor="gender-order" className="text-sm font-medium">
+                          Order of the gender groups on the judges&apos; sheet
+                        </label>
+                        <GenderOrderSelect id="gender-order" value={newGenderOrder} onChange={setNewGenderOrder} />
+                        <p className="text-xs text-muted-foreground">
+                          The first group picked appears at the top of the live scoring sheet.
+                        </p>
+                      </div>
+                    )}
                     <div className="flex items-center space-x-2">
                       <Switch
                         id="has-two-phases"
@@ -888,9 +1014,10 @@ export default function AdminDashboard() {
                         onCheckedChange={setNewHasTwoPhases}
                       />
                       <label htmlFor="has-two-phases" className="text-sm font-medium">
-                        Contest has 2 phases (Preliminary and Final)
+                        Contest has more than one phase
                       </label>
                     </div>
+                    <PhaseEditor value={newPhases} onChange={setNewPhases} />
                     {newHasTwoPhases && (
                       <div>
                         <Input
@@ -954,16 +1081,6 @@ export default function AdminDashboard() {
                         </p>
                       </div>
                     )}
-                    <div className="flex items-center space-x-2">
-                      <Switch
-                        id="separate-talent"
-                        checked={newSeparateTalent}
-                        onCheckedChange={setNewSeparateTalent}
-                      />
-                      <label htmlFor="separate-talent" className="text-sm font-medium">
-                        Talent portion held separately (encode scores via admin)
-                      </label>
-                    </div>
                     <div>
                       <Input
                         type="date"
@@ -1234,9 +1351,14 @@ export default function AdminDashboard() {
                                     onCheckedChange={setEditHasTwoPhases}
                                   />
                                   <label htmlFor={`edit-has-two-phases-${event.id}`} className="text-sm font-medium">
-                                    Contest has 2 phases (Preliminary and Final)
+                                    Contest has more than one phase
                                   </label>
                                 </div>
+                                <PhaseEditor
+                                  value={editPhases}
+                                  onChange={setEditPhases}
+                                  lockedPhaseIds={editLockedPhases}
+                                />
                                 {editHasTwoPhases && (
                                   <div>
                                     <Input
@@ -1279,17 +1401,19 @@ export default function AdminDashboard() {
                                     </SelectContent>
                                   </Select>
                                 </div>
-                                <div className="flex items-center space-x-2">
-                                  <Switch
-                                    id={`edit-separate-genders-${event.id}`}
-                                    checked={editSeparateGenders}
-                                    onCheckedChange={setEditSeparateGenders}
-                                  />
-                                  <label htmlFor={`edit-separate-genders-${event.id}`} className="text-sm font-medium">
-                                    Separate judging by gender (Male/Female/Mix)
-                                  </label>
-                                </div>
-                                {editSeparateGenders && (
+                                {editEventType === "PAGEANT" && (
+                                  <div className="flex items-center space-x-2">
+                                    <Switch
+                                      id={`edit-separate-genders-${event.id}`}
+                                      checked={editSeparateGenders}
+                                      onCheckedChange={setEditSeparateGenders}
+                                    />
+                                    <label htmlFor={`edit-separate-genders-${event.id}`} className="text-sm font-medium">
+                                      Separate judging by gender (Male/Female/Mix)
+                                    </label>
+                                  </div>
+                                )}
+                                {editEventType === "PAGEANT" && editSeparateGenders && (
                                   <div className="space-y-1">
                                     <label htmlFor={`edit-gender-order-${event.id}`} className="text-sm font-medium">
                                       Order of the gender groups on the judges&apos; sheet
@@ -1304,16 +1428,6 @@ export default function AdminDashboard() {
                                     </p>
                                   </div>
                                 )}
-                                <div className="flex items-center space-x-2">
-                                  <Switch
-                                    id={`edit-separate-talent-${event.id}`}
-                                    checked={editSeparateTalent}
-                                    onCheckedChange={setEditSeparateTalent}
-                                  />
-                                  <label htmlFor={`edit-separate-talent-${event.id}`} className="text-sm font-medium">
-                                    Talent portion held separately (encode scores via admin)
-                                  </label>
-                                </div>
                                 <div>
                                   <Input
                                     type="date"

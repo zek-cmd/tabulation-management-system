@@ -11,7 +11,7 @@ export default function PrintRankPerJudgePage() {
   const eventId = Array.isArray(params.id) ? params.id[0] : params.id;
   const [event, setEvent] = useState<{ id: number, name: string } | null>(null);
   const [judges, setJudges] = useState<{ id: number, name: string, number: number }[]>([]);
-  const [eventSettings, setEventSettings] = useState<{separateGenders: boolean, finalistsCount: number, currentPhase: string, hasTwoPhases: boolean} | null>(null);
+  const [eventSettings, setEventSettings] = useState<{separateGenders: boolean, finalistsCount: number, currentPhase: string, hasTwoPhases: boolean, phases?: unknown} | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Determine phase: use parameter if provided, otherwise use event's current phase
@@ -36,7 +36,8 @@ export default function PrintRankPerJudgePage() {
         separateGenders: eventData.separateGenders || false,
         finalistsCount: eventData.finalistsCount || 5,
         currentPhase: eventData.currentPhase || 'PRELIMINARY',
-        hasTwoPhases: eventData.hasTwoPhases || false
+        hasTwoPhases: eventData.hasTwoPhases || false,
+        phases: eventData.phases || null
       });
       setLoading(false);
     });

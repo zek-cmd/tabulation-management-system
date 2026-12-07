@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogTrigger, DialogTitle } from "@/components/
 import { ClipboardList, Eye, Trophy } from "lucide-react";
 import { FinalistSelectionTab } from "@/components/FinalistSelectionTab";
 import { TalentScoreSheet } from "@/components/TalentScoreSheet";
+import { isPhaseLocked, withPhaseLock, type LockedPhaseMap } from "@/lib/judgeLocks";
+import { isMultiPhase, phaseOptions, phaseRoundLabel, storedPhases, type EventPhase } from "@/lib/phases";
 
 type Judge = {
   id: number;
@@ -15,6 +17,7 @@ type Judge = {
   name: string;
   lockedPreliminary: boolean;
   lockedFinal: boolean;
+  lockedPhases?: LockedPhaseMap | null;
 };
 
 type Event = {
@@ -27,6 +30,7 @@ type Event = {
   status: string;
   currentPhase: string;
   hasTwoPhases: boolean;
+  phases?: EventPhase[] | null;
   separateGenders: boolean;
   separateTalent: boolean;
   finalistsCount: number;
@@ -44,13 +48,21 @@ interface ScoresTabProps {
   event?: Event;
   onTieStatusChange?: () => void;
   hasUnresolvedTies?: boolean;
+  /** The phases this contest runs in, in the admin's order */
+  phaseNames?: EventPhase[];
 }
 
-export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJudgeLockToggle, eventId, currentPhase = "PRELIMINARY", event, onTieStatusChange, hasUnresolvedTies = false }: ScoresTabProps) {
+export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJudgeLockToggle, eventId, currentPhase = "PRELIMINARY", event, onTieStatusChange, hasUnresolvedTies = false, phaseNames }: ScoresTabProps) {
   const [selectedViewPhase, setSelectedViewPhase] = useState<string>(currentPhase);
   const [finalistDialogOpen, setFinalistDialogOpen] = useState(false);
   const [talentSheetOpen, setTalentSheetOpen] = useState(false);
-  
+
+  // Every phase label comes from the admin's own list, so a renamed phase reads right
+  const phases = phaseNames ?? (event ? phaseOptions(event) : []);
+  const multiPhase = event ? isMultiPhase(event) : true;
+  const firstPhaseId = event ? storedPhases(event)[0]?.id : undefined;
+  const showTieWarning = hasUnresolvedTies && event?.currentPhase === firstPhaseId;
+
   return (
     <div className="h-full flex flex-col">
       <div className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-30 border-b flex-shrink-0 py-2 px-0">
@@ -58,9 +70,9 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
           <div className="flex items-center gap-2 font-semibold text-lg">
             <ClipboardList className="w-5 h-5 hidden md:flex" />
             <span className="hidden md:inline">Scores Overview</span>
-            {event?.hasTwoPhases && (
+            {multiPhase && (
               <span className="text-sm text-muted-foreground hidden md:inline">
-                 {selectedViewPhase === "PRELIMINARY" ? "Preliminary Round" : "Final Round"}
+                 {phaseRoundLabel(phases, selectedViewPhase)}
               </span>
             )}
           </div>
@@ -77,8 +89,8 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
               />
             )}
             
-            {/* Select Finalists Button - only show for manual selection in preliminary phase when there are unresolved ties */}
-            {event?.hasTwoPhases && event?.tieBreakingStrategy === 'MANUAL_SELECTION' && event?.currentPhase === 'PRELIMINARY' && hasUnresolvedTies && (
+            {/* Select Finalists Button - only show for manual selection in the first phase when there are unresolved ties */}
+            {multiPhase && event?.tieBreakingStrategy === 'MANUAL_SELECTION' && showTieWarning && (
               <Dialog open={finalistDialogOpen} onOpenChange={setFinalistDialogOpen}>
                 <DialogTrigger asChild>
                   <Button variant="default" size="sm" className="flex items-center gap-2">
@@ -97,14 +109,17 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
                 </DialogContent>
               </Dialog>
             )}
-            {event?.hasTwoPhases && (
+            {multiPhase && phases.length > 1 && (
               <Select value={selectedViewPhase} onValueChange={setSelectedViewPhase}>
                 <SelectTrigger className="w-40" size="sm">
                   <SelectValue placeholder="View phase" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="PRELIMINARY">Preliminary</SelectItem>
-                  <SelectItem value="FINAL">Final</SelectItem>
+                  {phases.map((phase) => (
+                    <SelectItem key={phase.id} value={phase.id}>
+                      {phase.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             )}
@@ -118,7 +133,9 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
           <div className="text-center py-8 text-muted-foreground">No judges found</div>
         ) : (
           <ul className="space-y-2">
-            {judges.map((judge) => (
+            {judges.map((judge) => {
+              const sheetLocked = isPhaseLocked(judge, selectedViewPhase);
+              return (
               <li
                 key={judge.id}
                 className="flex items-center justify-between p-3 border rounded"
@@ -137,13 +154,13 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
                 </div>
                 <div className="flex items-center gap-2">
                   <Switch
-                    checked={selectedViewPhase === "PRELIMINARY" ? judge.lockedPreliminary : judge.lockedFinal}
+                    checked={sheetLocked}
                     onCheckedChange={(checked) => onJudgeLockToggle(judge.id, checked, selectedViewPhase)}
                     className="mr-2"
                     title="Closes this judge's whole sheet. Contestants they already submitted stay locked - reopen one from Raw Scores."
                   />
                   <span className="text-xs mr-4 w-16 text-center hidden md:inline">
-                    {selectedViewPhase === "PRELIMINARY" ? (judge.lockedPreliminary ? "Sheet locked" : "Sheet open") : (judge.lockedFinal ? "Sheet locked" : "Sheet open")}
+                    {sheetLocked ? "Sheet locked" : "Sheet open"}
                   </span>
 
                   <Button
@@ -160,7 +177,7 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
                     onClick={() => {
                       const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
                       const processedEventId = Array.isArray(eventId) ? eventId[0] : eventId;
-                      const url = event?.hasTwoPhases 
+                      const url = multiPhase
                         ? `${basePath}/admin/events/${processedEventId}/scores/print/${judge.id}?phase=${selectedViewPhase}`
                         : `${basePath}/admin/events/${processedEventId}/scores/print/${judge.id}`;
                       window.open(url, '_blank');
@@ -171,7 +188,8 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
                   </Button>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>

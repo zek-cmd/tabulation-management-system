@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { GENDERS } from "@/lib/gender";
+import { storedPhases } from "@/lib/phases";
 
 const prisma = new PrismaClient();
 
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
         finalistsCount: true,
         currentPhase: true,
         hasTwoPhases: true,
+        phases: true,
         separateGenders: true
       }
     });
@@ -33,7 +35,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Event is not configured for manual selection" }, { status: 400 });
     }
 
-    if (event.currentPhase !== 'PRELIMINARY') {
+    if (event.currentPhase !== storedPhases(event)[0]?.id) {
       return NextResponse.json({ error: "Manual selection only available during preliminary phase" }, { status: 400 });
     }
 

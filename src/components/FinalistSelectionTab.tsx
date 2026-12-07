@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 // Card components removed as they're no longer used
 import { getApiUrl } from "@/lib/api";
+import { storedPhases } from "@/lib/phases";
 import { GENDERS, GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
 import { toast } from "sonner";
 import { Trophy, CheckCircle2 } from "lucide-react";
@@ -15,6 +16,7 @@ interface Event {
   finalistsCount: number;
   currentPhase: string;
   hasTwoPhases: boolean;
+  phases?: unknown;
   tieBreakingStrategy?: string;
 }
 
@@ -54,7 +56,7 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
         const contestantData = await contestantsRes.json();
 
         // Get preliminary scores
-        const scoresRes = await fetch(getApiUrl(`/api/raw-scores?eventId=${event.id}&phase=PRELIMINARY`));
+        const scoresRes = await fetch(getApiUrl(`/api/raw-scores?eventId=${event.id}&phase=${storedPhases(event)[0]?.id ?? 'PRELIMINARY'}`));
         const scoresData = await scoresRes.json();
 
         if (!scoresData.scores || scoresData.scores.length === 0) {

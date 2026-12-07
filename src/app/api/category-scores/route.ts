@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Phase } from "@prisma/client";
 
 // GET: Get all scores for a category (sum of all sub-criterias) for the active event, grouped by contestant
 export async function GET(req: Request) {
@@ -45,7 +44,7 @@ export async function GET(req: Request) {
 
   // Find the category criteria for this event
   const categoryCriteria = await prisma.criteria.findFirst({
-    where: { eventId: event.id, identifier, phase: phaseParam as Phase },
+    where: { eventId: event.id, identifier, phase: phaseParam },
   });
   if (!categoryCriteria) return NextResponse.json({ error: "Category criteria not found" }, { status: 404 });
 
@@ -61,7 +60,7 @@ export async function GET(req: Request) {
 
   // Get all scores for these sub-criterias
   const scores = await prisma.score.findMany({
-    where: { eventId: event.id, criteriaId: { in: subCriteriaIds }, phase: phaseParam as Phase },
+    where: { eventId: event.id, criteriaId: { in: subCriteriaIds }, phase: phaseParam },
     include: { contestant: true, judge: true },
   });
 

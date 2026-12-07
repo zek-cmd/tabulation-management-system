@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Phase } from "@prisma/client";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
 
 // GET: Fetch talent scores for a specific judge and event
@@ -21,7 +20,7 @@ export async function GET(req: NextRequest) {
     const talentCriteria = await prisma.criteria.findMany({
       where: {
         eventId: Number(eventId),
-        phase: phase as Phase,
+        phase: phase,
         identifier: "best-in-talent",
       },
       include: {
@@ -43,7 +42,7 @@ export async function GET(req: NextRequest) {
       where: {
         judgeId: Number(judgeId),
         eventId: Number(eventId),
-        phase: phase as Phase,
+        phase: phase,
         criteriaId: { in: subCriteriaIds },
       },
       include: {
@@ -82,7 +81,7 @@ export async function POST(req: NextRequest) {
     const talentCriteria = await prisma.criteria.findMany({
       where: {
         eventId: Number(eventId),
-        phase: scorePhase as Phase,
+        phase: scorePhase,
         identifier: "best-in-talent",
       },
       include: {
@@ -107,7 +106,7 @@ export async function POST(req: NextRequest) {
       where: {
         judgeId: Number(judgeId),
         eventId: Number(eventId),
-        phase: scorePhase as Phase,
+        phase: scorePhase,
         criteriaId: { in: subCriteriaIds },
       },
     });
@@ -121,7 +120,7 @@ export async function POST(req: NextRequest) {
           judgeId: Number(judgeId),
           criteriaId: Number(s.subCriteriaId),
           eventId: Number(eventId),
-          phase: scorePhase as Phase,
+          phase: scorePhase,
         })
       ),
     });

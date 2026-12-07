@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Phase } from "@prisma/client";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
 
 // Tells one judge's screen to empty a single contestant's boxes right away,
@@ -45,7 +44,7 @@ export async function POST(req: NextRequest) {
   const judgeId = Number(body.judgeId);
   const eventId = Number(body.eventId);
   const contestantId = Number(body.contestantId);
-  const phase = (body.phase || "PRELIMINARY") as Phase;
+  const phase = (body.phase || "PRELIMINARY");
 
   if (!judgeId || !eventId || !contestantId) {
     return NextResponse.json(

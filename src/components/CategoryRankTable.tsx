@@ -17,6 +17,8 @@ interface CategoryRankTableProps {
     finalistsCount: number;
     currentPhase: string;
     hasTwoPhases: boolean;
+    /** The phases the admin wrote for this contest */
+    phases?: unknown;
     tieBreakingStrategy?: string;
   } | null;
 }
