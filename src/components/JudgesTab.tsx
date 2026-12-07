@@ -38,6 +38,11 @@ interface JudgesTabProps {
 
 export function JudgesTab({ event, judges, judgesLoading, onRefreshJudges, activeJudges = [] }: JudgesTabProps) {
 
+  // The server can send judge ids as text while a judge holds a number, so
+  // compare both as text - otherwise every judge looks offline.
+  const onlineIds = new Set(activeJudges.map(String));
+  const isJudgeOnline = (judgeId: number | string) => onlineIds.has(String(judgeId));
+
   const getNextJudgeNumber = () => {
     if (judges.length === 0) return 1;
     const maxNumber = Math.max(...judges.map(j => j.number));
@@ -227,16 +232,16 @@ export function JudgesTab({ event, judges, judgesLoading, onRefreshJudges, activ
                 <div className="font-semibold flex items-center gap-2">
                   {/* Active indicator */}
                   <span
-                    title={activeJudges.includes(judge.id) ? "Online" : "Offline"}
+                    title={isJudgeOnline(judge.id) ? "Online" : "Offline"}
                     className={
-                      `judge-indicator ${activeJudges.includes(judge.id) ? "active" : "inactive"}`
+                      `judge-indicator ${isJudgeOnline(judge.id) ? "active" : "inactive"}`
                     }
                   />
                   #{judge.number} {judge.name}
                   <span
-                    className={`text-xs font-medium ${activeJudges.includes(judge.id) ? "text-green-700" : "text-muted-foreground"}`}
+                    className={`text-xs font-medium ${isJudgeOnline(judge.id) ? "text-green-700" : "text-muted-foreground"}`}
                   >
-                    {activeJudges.includes(judge.id) ? "Online" : "Offline"}
+                    {isJudgeOnline(judge.id) ? "Online" : "Offline"}
                   </span>
                 </div>
                 <div className="flex gap-2">

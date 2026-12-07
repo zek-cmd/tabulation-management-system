@@ -179,9 +179,12 @@ app.prepare().then(() => {
     log('Socket connected:', socket.id, 'Transport:', socket.conn.transport.name);
     
     // Expect judge to send their ID on connect
+    // The client sends the id as text (it comes from the page URL), while the
+    // admin screens hold numbers - store it as a number so every list matches.
     socket.on('judge-online', (judgeId) => {
-      log('Judge online:', judgeId, 'Socket:', socket.id);
-      activeJudges.set(judgeId, socket.id);
+      const judgeKey = /^\d+$/.test(String(judgeId)) ? Number(judgeId) : judgeId;
+      log('Judge online:', judgeKey, 'Socket:', socket.id);
+      activeJudges.set(judgeKey, socket.id);
       io.emit('judges-status', Array.from(activeJudges.keys()));
       log('Active judges:', Array.from(activeJudges.keys()));
     });
