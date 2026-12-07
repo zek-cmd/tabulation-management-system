@@ -3,11 +3,12 @@ import { PrismaClient } from "@prisma/client";
 import { notifyListChanged } from "@/lib/realtimeNotify";
 
 import { normalizeOvertimeRuleInput } from "@/lib/lateDeduction";
+import { normalizeGenderOrder } from "@/lib/gender";
 
 const prisma = new PrismaClient();
 
 export async function POST(req: NextRequest) {
-  const { name, date, institutionName, institutionAddress, venue, separateGenders, separateTalent, finalistsCount, hasTwoPhases, tieBreakingStrategy, eventType, timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp } = await req.json();
+  const { name, date, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, finalistsCount, hasTwoPhases, tieBreakingStrategy, eventType, timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp } = await req.json();
   if (!name || !date) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
@@ -24,6 +25,7 @@ export async function POST(req: NextRequest) {
       eventType: eventType || 'PAGEANT',
       separateGenders: separateGenders || false,
       separateTalent: separateTalent || false,
+      genderOrder: normalizeGenderOrder(genderOrder),
       finalistsCount: finalistsCount ?? 0,
       tieBreakingStrategy: tieBreakingStrategy || 'INCLUDE_TIES',
       // The event's own over-time rule. Missing inputs keep the default rule.

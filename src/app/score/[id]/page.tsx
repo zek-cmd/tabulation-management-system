@@ -1,7 +1,7 @@
 "use client";
 import { getApiUrl } from "@/lib/api";
 import { minScoreFor, DEFAULT_MIN_SCORE_PERCENT } from "@/lib/scoreLimits";
-import { GENDERS, GENDER_GROUP_LABELS, GENDER_ORDER, genderKey, sexRowClass, sexSortOrder, sexTag } from "@/lib/gender";
+import { GENDERS, GENDER_GROUP_LABELS, genderOrderList, genderKey, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
 import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
 
 import "../score-shake.css";
@@ -59,7 +59,7 @@ interface Score {
 export default function JudgeScorePage() {
   const params = useParams();
   const judgeId = params?.id;
-  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; separateTalent: boolean; hasTwoPhases: boolean; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number } | null>(null);
+  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; genderOrder?: string; separateTalent: boolean; hasTwoPhases: boolean; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number } | null>(null);
   const [judge, setJudge] = useState<{ id: number; name: string; number: number; lockedPreliminary: boolean; lockedFinal: boolean } | null>(null);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [filteredContestants, setFilteredContestants] = useState<Contestant[]>([]);
@@ -1138,8 +1138,8 @@ export default function JudgeScorePage() {
                     // With gender separation on, males open the sheet first, then
                     // females, then the rest; the picked order rules inside a group.
                     if (event?.separateGenders) {
-                      const aSex = sexSortOrder(a.sex);
-                      const bSex = sexSortOrder(b.sex);
+                      const aSex = sexSortOrderWith(a.sex, event?.genderOrder);
+                      const bSex = sexSortOrderWith(b.sex, event?.genderOrder);
 
                       if (aSex !== bSex) {
                         return aSex - bSex;
@@ -1237,7 +1237,7 @@ export default function JudgeScorePage() {
                     return groups;
                   }, {} as Record<string, typeof sortedContestants>);
 
-                  const genderOrder = GENDER_ORDER;
+                  const genderOrder = genderOrderList(event?.genderOrder);
                   const genderLabels = GENDER_GROUP_LABELS;
 
                   return genderOrder.flatMap(gender => {

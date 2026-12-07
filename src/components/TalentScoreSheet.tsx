@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetFooter } from "@/components/ui/sheet";
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
-import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey, sexRowClass, sexSortOrder, sexTag } from "@/lib/gender";
+import { GENDER_GROUP_LABELS, genderOrderList, genderKey, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
 import { compareByNumberThenName } from "@/lib/contestantSort";
 import { Music } from "lucide-react";
 
@@ -51,6 +51,7 @@ interface TalentScoreSheetProps {
   judges: Judge[];
   event?: {
     separateGenders?: boolean;
+    genderOrder?: string;
   };
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -279,8 +280,8 @@ export function TalentScoreSheet({ eventId, currentPhase = "PRELIMINARY", judges
                   {(() => {
                     // Sort contestants by gender first (if separate genders), then by number
                     const sortedContestants = [...contestants].sort((a, b) => {
-                      const aSex = sexSortOrder(a.sex);
-                      const bSex = sexSortOrder(b.sex);
+                      const aSex = sexSortOrderWith(a.sex, event?.genderOrder);
+                      const bSex = sexSortOrderWith(b.sex, event?.genderOrder);
 
                       if (aSex !== bSex) {
                         return aSex - bSex;
@@ -345,7 +346,7 @@ export function TalentScoreSheet({ eventId, currentPhase = "PRELIMINARY", judges
                       return groups;
                     }, {} as Record<string, typeof sortedContestants>);
 
-                    const genderOrder = GENDER_ORDER;
+                    const genderOrder = genderOrderList(event?.genderOrder);
                     const genderLabels = GENDER_GROUP_LABELS;
 
                     return genderOrder.flatMap(gender => {

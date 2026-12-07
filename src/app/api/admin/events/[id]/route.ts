@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { notifyJudgeViews, notifyListChanged } from "@/lib/realtimeNotify";
 
 import { normalizeOvertimeRuleInput } from "@/lib/lateDeduction";
+import { normalizeGenderOrder } from "@/lib/gender";
 
 const prisma = new PrismaClient();
 
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, finalistsCount, hasTwoPhases, tieBreakingStrategy, minScorePercent, eventType, timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp } = await req.json();
+  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, finalistsCount, hasTwoPhases, tieBreakingStrategy, minScorePercent, eventType, timeLimitSeconds, penaltyBlockSeconds, penaltyPointsPerBlock, penaltyRoundUp } = await req.json();
   const { id } = await params;
   if (!name || !date || !id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -36,6 +37,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       ...(eventType && { eventType }),
       ...(separateGenders !== undefined && { separateGenders }),
       ...(separateTalent !== undefined && { separateTalent }),
+      ...(genderOrder !== undefined && { genderOrder: normalizeGenderOrder(genderOrder) }),
       ...(finalistsCount !== undefined && { finalistsCount }),
       ...(hasTwoPhases !== undefined && { hasTwoPhases }),
       ...(tieBreakingStrategy && { tieBreakingStrategy }),

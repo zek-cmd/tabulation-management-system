@@ -22,6 +22,10 @@ model Event {
   eventType   EventType @default(PAGEANT)
   separateGenders Boolean @default(false)
   separateTalent Boolean  @default(false)
+  // The order the gender groups appear on the judges' live scoring sheet,
+  // as a comma separated list of the Sex values. "MIX,MALE,FEMALE" puts the
+  // mix group first; the default keeps males first as before.
+  genderOrder String      @default("MALE,FEMALE,MIX")
   finalistsCount Int       @default(0)
   tieBreakingStrategy TieBreakingStrategy @default(INCLUDE_TIES)
   minScorePercent Int     @default(70) // Judges may never score below this share of a criteria's weight

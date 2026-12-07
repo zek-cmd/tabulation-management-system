@@ -13,6 +13,7 @@ import { describeOvertimeRule, formatLimit } from "@/lib/lateDeduction";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key } from "lucide-react";
+import { GenderOrderSelect } from "@/components/GenderOrderSelect";
 
 type EventSummary = {
   id: number;
@@ -49,6 +50,8 @@ export default function AdminDashboard() {
   const [logoUploading, setLogoUploading] = useState(false);
   const [editHasTwoPhases, setEditHasTwoPhases] = useState(false);
   const [editSeparateGenders, setEditSeparateGenders] = useState(false);
+  // Order of the gender groups on the judges' live sheet, as "MIX,MALE,FEMALE"
+  const [editGenderOrder, setEditGenderOrder] = useState("MALE,FEMALE,MIX");
   const [editEventType, setEditEventType] = useState("PAGEANT");
   const [editSeparateTalent, setEditSeparateTalent] = useState(false);
   const [editFinalistsCount, setEditFinalistsCount] = useState("");
@@ -104,6 +107,7 @@ export default function AdminDashboard() {
         setEditHasTwoPhases(fullEvent.hasTwoPhases !== undefined ? fullEvent.hasTwoPhases : false);
         setEditEventType(fullEvent.eventType || "PAGEANT");
         setEditSeparateGenders(fullEvent.separateGenders || false);
+        setEditGenderOrder(fullEvent.genderOrder || "MALE,FEMALE,MIX");
         setEditSeparateTalent(fullEvent.separateTalent || false);
         setEditLogoUrl(fullEvent.logoUrl || null);
         setEditFinalistsCount(fullEvent.finalistsCount ? fullEvent.finalistsCount.toString() : "");
@@ -118,6 +122,7 @@ export default function AdminDashboard() {
       setEditHasTwoPhases(false);
       setEditEventType("PAGEANT");
       setEditSeparateGenders(false);
+      setEditGenderOrder("MALE,FEMALE,MIX");
       setEditSeparateTalent(false);
       setEditFinalistsCount("");
       setEditTieBreakingStrategy("INCLUDE_TIES");
@@ -188,6 +193,7 @@ export default function AdminDashboard() {
         hasTwoPhases: editHasTwoPhases,
         eventType: editEventType,
         separateGenders: editSeparateGenders,
+        genderOrder: editGenderOrder,
         separateTalent: editSeparateTalent,
         finalistsCount: editFinalistsCount ? parseInt(editFinalistsCount) : undefined,
         tieBreakingStrategy: editTieBreakingStrategy,
@@ -253,6 +259,8 @@ export default function AdminDashboard() {
   const [newVenue, setNewVenue] = useState("");
   const [newHasTwoPhases, setNewHasTwoPhases] = useState(false);
   const [newSeparateGenders, setNewSeparateGenders] = useState(false);
+  // Order of the gender groups on the judges' live sheet, as "MIX,MALE,FEMALE"
+  const [newGenderOrder, setNewGenderOrder] = useState("MALE,FEMALE,MIX");
   const [newEventType, setNewEventType] = useState("PAGEANT");
   const [newSeparateTalent, setNewSeparateTalent] = useState(false);
   const [newFinalistsCount, setNewFinalistsCount] = useState("");
@@ -278,6 +286,7 @@ export default function AdminDashboard() {
         hasTwoPhases: newHasTwoPhases,
         eventType: newEventType,
         separateGenders: newSeparateGenders,
+        genderOrder: newGenderOrder,
         separateTalent: newSeparateTalent,
         finalistsCount: newFinalistsCount ? parseInt(newFinalistsCount) : undefined,
         tieBreakingStrategy: newTieBreakingStrategy,
@@ -297,6 +306,7 @@ export default function AdminDashboard() {
       setNewHasTwoPhases(false);
       setNewEventType("PAGEANT");
       setNewSeparateGenders(false);
+      setNewGenderOrder("MALE,FEMALE,MIX");
       setNewSeparateTalent(false);
       setNewFinalistsCount("");
       setNewTieBreakingStrategy("INCLUDE_TIES");
@@ -933,6 +943,17 @@ export default function AdminDashboard() {
                         Separate judging by gender (Male/Female/Mix)
                       </label>
                     </div>
+                    {newSeparateGenders && (
+                      <div className="space-y-1">
+                        <label htmlFor="gender-order" className="text-sm font-medium">
+                          Order of the gender groups on the judges&apos; sheet
+                        </label>
+                        <GenderOrderSelect id="gender-order" value={newGenderOrder} onChange={setNewGenderOrder} />
+                        <p className="text-xs text-muted-foreground">
+                          The first group picked appears at the top of the live scoring sheet.
+                        </p>
+                      </div>
+                    )}
                     <div className="flex items-center space-x-2">
                       <Switch
                         id="separate-talent"
@@ -1268,6 +1289,21 @@ export default function AdminDashboard() {
                                     Separate judging by gender (Male/Female/Mix)
                                   </label>
                                 </div>
+                                {editSeparateGenders && (
+                                  <div className="space-y-1">
+                                    <label htmlFor={`edit-gender-order-${event.id}`} className="text-sm font-medium">
+                                      Order of the gender groups on the judges&apos; sheet
+                                    </label>
+                                    <GenderOrderSelect
+                                      id={`edit-gender-order-${event.id}`}
+                                      value={editGenderOrder}
+                                      onChange={setEditGenderOrder}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                      The first group picked appears at the top of the live scoring sheet.
+                                    </p>
+                                  </div>
+                                )}
                                 <div className="flex items-center space-x-2">
                                   <Switch
                                     id={`edit-separate-talent-${event.id}`}
