@@ -6,6 +6,120 @@ const next = require('next');
 const socketIo = require('socket.io');
 const { setIoInstance } = require(__dirname + '/src/lib/socketUtils');
 
+// ---------------------------------------------------------------------------
+// Quiet mode
+// In development this server prints one line for every socket that connects,
+// sends a heartbeat or leaves, which buries anything useful. Start it quietly:
+//     npm run dev:quiet             (shortcut - no extra typing)
+//     npm run dev -- --quiet        (npm needs the extra -- to pass the flag on)
+//     node server.js --quiet
+//     PowerShell:  $env:QUIET=1; npm run dev
+// The startup lines (the addresses to open) are always printed.
+// ---------------------------------------------------------------------------
+const QUIET = resolveQuiet(process.argv, process.env);
+
+function resolveQuiet(argv, env) {
+  const args = argv || [];
+  const flag = args.some((a) => a === '--quiet' || a === '-q' || a === '--silent');
+  const fromEnv = ['1', 'true', 'yes', 'on'].includes(String(env.QUIET || '').toLowerCase());
+  return flag || fromEnv;
+}
+
+// Chatter goes through here and vanishes in quiet mode.
+function log(...args) {
+  if (!QUIET) console.log(...args);
+}
+
+// ---------------------------------------------------------------------------
+// Quiet mode also has to hush lines this file does not print itself: Next's
+// compile and request lines, Prisma's query log, and the dotenv banner. Those
+// are written straight to stdout/stderr, so the streams are filtered here.
+// Errors and warnings still come through.
+// ---------------------------------------------------------------------------
+const QUIET_LINE_PATTERNS = [
+  /^[○◐◓◑◒✓✔✗×⚠▲▼◇◆●■]\s*(Compiling|Compiled|Finalizing)\b/i,
+  /^(Compiling|Compiled|Finalizing)\b/i,
+  /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+\S+\s+\d{3}\s+in\s+[\d.]+\s*m?s\b/,
+  /Cross origin request detected/i,
+  /^Read more: https:\/\/nextjs\.org\//i,
+  /^prisma:(query|info)\b/i,
+  /^\[dotenv@/i,
+];
+
+function stripAnsi(text) {
+  return text.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '');
+}
+
+function isChatterLine(line) {
+  const plain = stripAnsi(line).trim();
+  if (!plain) return false;
+  return QUIET_LINE_PATTERNS.some((re) => re.test(plain));
+}
+
+// Drops the chatter lines of one write, keeping the rest (and the newlines).
+function filterChunk(text) {
+  const hadNewline = text.endsWith('\n');
+  const lines = text.split('\n');
+  if (hadNewline) lines.pop();
+  const kept = lines.filter((line) => !isChatterLine(line));
+  if (kept.length === 0) return '';
+  return kept.join('\n') + (hadNewline ? '\n' : '');
+}
+
+function installQuietStreams() {
+  for (const name of ['stdout', 'stderr']) {
+    const stream = process[name];
+    if (!stream || stream.__quietPatched) continue;
+    const original = stream.write.bind(stream);
+    // Lines can arrive in pieces, so the tail of a write is carried over to the
+    // next one until its newline shows up.
+    let pending = '';
+    stream.write = function (chunk, encoding, callback) {
+      let text;
+      if (typeof chunk === 'string') text = chunk;
+      else if (Buffer.isBuffer(chunk)) text = chunk.toString('utf8');
+      else if (chunk instanceof Uint8Array) text = Buffer.from(chunk).toString('utf8');
+      else text = String(chunk);
+
+      const cb = typeof encoding === 'function' ? encoding : callback;
+      const encoder = typeof encoding === 'string' ? encoding : 'utf8';
+
+      pending += text;
+      const lastBreak = pending.lastIndexOf('\n');
+      if (lastBreak === -1) {
+        // A whole line that is already recognisable as chatter goes now.
+        if (isChatterLine(pending)) {
+          pending = '';
+          if (typeof cb === 'function') process.nextTick(cb);
+          return true;
+        }
+        return true;
+      }
+
+      const ready = pending.slice(0, lastBreak + 1);
+      pending = pending.slice(lastBreak + 1);
+      const filtered = filterChunk(ready);
+      if (!filtered) {
+        if (typeof cb === 'function') process.nextTick(cb);
+        return true;
+      }
+      return original(filtered, encoder, cb);
+    };
+    stream.__quietPatched = true;
+  }
+}
+
+if (QUIET) {
+  // Tell the rest of the app (Prisma's log setting, API routes) it is quiet.
+  process.env.QUIET = '1';
+  installQuietStreams();
+}
+
+// Startup lines stay, so you always know where the app is running.
+function say(...args) {
+  console.log(...args);
+}
+
 const dev = process.env.NODE_ENV !== 'production';
 const app = next({ dev });
 const handle = app.getRequestHandler();
@@ -59,49 +173,49 @@ app.prepare().then(() => {
 
   // Set io instance in socket utils
   setIoInstance(io);
-  console.log('Socket.IO instance set in socketUtils');
+  log('Socket.IO instance set in socketUtils');
 
   io.on('connection', (socket) => {
-    console.log('Socket connected:', socket.id, 'Transport:', socket.conn.transport.name);
+    log('Socket connected:', socket.id, 'Transport:', socket.conn.transport.name);
     
     // Expect judge to send their ID on connect
     socket.on('judge-online', (judgeId) => {
-      console.log('Judge online:', judgeId, 'Socket:', socket.id);
+      log('Judge online:', judgeId, 'Socket:', socket.id);
       activeJudges.set(judgeId, socket.id);
       io.emit('judges-status', Array.from(activeJudges.keys()));
-      console.log('Active judges:', Array.from(activeJudges.keys()));
+      log('Active judges:', Array.from(activeJudges.keys()));
     });
 
     // Allow judges to join event-specific rooms for real-time updates
     socket.on('join-event', (eventId) => {
-      console.log('Judge joining event room:', eventId);
+      log('Judge joining event room:', eventId);
       socket.join(`event-${eventId}`);
-      console.log('Current rooms for socket:', Array.from(socket.rooms));
+      log('Current rooms for socket:', Array.from(socket.rooms));
     });
 
     // Handle heartbeat/ping from judge clients
     socket.on('judge-heartbeat', (judgeId) => {
       // Update last seen timestamp for the judge
-      console.log(`Heartbeat received from judge ${judgeId}`);
+      log(`Heartbeat received from judge ${judgeId}`);
       // Socket.io handles ping/pong automatically, but this gives us explicit confirmation
     });
 
     // Handle connection errors
     socket.on('connect_error', (error) => {
-      console.log('Socket connection error:', socket.id, error);
+      log('Socket connection error:', socket.id, error);
     });
 
     socket.on('disconnect', (reason) => {
-      console.log('Socket disconnected:', socket.id, 'Reason:', reason);
+      log('Socket disconnected:', socket.id, 'Reason:', reason);
       for (const [judgeId, id] of activeJudges.entries()) {
         if (id === socket.id) {
-          console.log('Removing judge from active list:', judgeId);
+          log('Removing judge from active list:', judgeId);
           activeJudges.delete(judgeId);
           break;
         }
       }
       io.emit('judges-status', Array.from(activeJudges.keys()));
-      console.log('Active judges after disconnect:', Array.from(activeJudges.keys()));
+      log('Active judges after disconnect:', Array.from(activeJudges.keys()));
     });
   });
 
@@ -116,7 +230,7 @@ app.prepare().then(() => {
       
       // If socket doesn't exist or is disconnected, remove from active list
       if (!socket || !socket.connected) {
-        console.log(`Cleanup: Removing disconnected judge ${judgeId} with socket ${socketId}`);
+        log(`Cleanup: Removing disconnected judge ${judgeId} with socket ${socketId}`);
         activeJudges.delete(judgeId);
         cleanupCount++;
       }
@@ -124,9 +238,9 @@ app.prepare().then(() => {
     
     // If we cleaned up any judges, emit updated status
     if (cleanupCount > 0) {
-      console.log(`Cleanup: Removed ${cleanupCount} stale judge connections`);
+      log(`Cleanup: Removed ${cleanupCount} stale judge connections`);
       io.emit('judges-status', Array.from(activeJudges.keys()));
-      console.log('Active judges after cleanup:', Array.from(activeJudges.keys()));
+      log('Active judges after cleanup:', Array.from(activeJudges.keys()));
     }
   }, 30000); // Run every 30 seconds
 
@@ -146,10 +260,10 @@ app.prepare().then(() => {
       const currentPhase = urlParts[isBasePath ? 5 : 4];
 
       if (eventId && currentPhase) {
-        console.log(`Emitting phase change from HTTP: eventId=${eventId}, phase=${currentPhase}`);
+        log(`Emitting phase change from HTTP: eventId=${eventId}, phase=${currentPhase}`);
         const room = `event-${eventId}`;
         const socketsInRoom = io.sockets.adapter.rooms.get(room);
-        console.log(`Sockets in room ${room}:`, socketsInRoom ? Array.from(socketsInRoom) : 'none');
+        log(`Sockets in room ${room}:`, socketsInRoom ? Array.from(socketsInRoom) : 'none');
         io.to(room).emit('phase-changed', { currentPhase });
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true }));
@@ -170,7 +284,7 @@ app.prepare().then(() => {
       const locked = urlParts[isBasePath ? 7 : 6] === 'true';
 
       if (eventId && judgeId && phase) {
-        console.log(`Emitting judge lock change from HTTP: eventId=${eventId}, judgeId=${judgeId}, phase=${phase}, locked=${locked}`);
+        log(`Emitting judge lock change from HTTP: eventId=${eventId}, judgeId=${judgeId}, phase=${phase}, locked=${locked}`);
         io.to(`event-${eventId}`).emit('judge-lock-changed', { judgeId: parseInt(judgeId), phase, locked });
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true }));
@@ -194,7 +308,7 @@ app.prepare().then(() => {
       const phase = urlParts[isBasePath ? 7 : 6];
 
       if (eventId && judgeId && contestantId && phase) {
-        console.log(`Emitting contestant reset from HTTP: eventId=${eventId}, judgeId=${judgeId}, contestantId=${contestantId}, phase=${phase}`);
+        log(`Emitting contestant reset from HTTP: eventId=${eventId}, judgeId=${judgeId}, contestantId=${contestantId}, phase=${phase}`);
         io.to(`event-${eventId}`).emit('contestant-reset', {
           eventId: parseInt(eventId),
           judgeId: parseInt(judgeId),
@@ -219,7 +333,7 @@ app.prepare().then(() => {
       const dataType = urlParts[isBasePath ? 5 : 4];
 
       if (eventId && dataType) {
-        console.log(`Emitting data change from HTTP: eventId=${eventId}, type=${dataType}`);
+        log(`Emitting data change from HTTP: eventId=${eventId}, type=${dataType}`);
         io.to(`event-${eventId}`).emit('data-changed', { eventId: parseInt(eventId), type: dataType });
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true }));
@@ -245,7 +359,7 @@ app.prepare().then(() => {
       if (dataType) {
         const eventId = eventIdParam ? parseInt(eventIdParam) : null;
         const removedId = removedIdParam ? parseInt(removedIdParam) : null;
-        console.log(`Emitting list change from HTTP: type=${dataType}, eventId=${eventId}, removedId=${removedId}`);
+        log(`Emitting list change from HTTP: type=${dataType}, eventId=${eventId}, removedId=${removedId}`);
         io.emit('list-changed', { type: dataType, eventId, removedId });
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true }));
@@ -264,21 +378,21 @@ app.prepare().then(() => {
         const judgeId = urlParts[isBasePath ? 4 : 3];
 
         if (judgeId) {
-          console.log(`Force logout judge from HTTP: judgeId=${judgeId}`);
+          log(`Force logout judge from HTTP: judgeId=${judgeId}`);
           
           // Find and disconnect the socket for this judge
           const socketId = activeJudges.get(parseInt(judgeId));
           if (socketId) {
             const socket = io.sockets.sockets.get(socketId);
             if (socket) {
-              console.log(`Disconnecting socket for judge ${judgeId}: ${socketId}`);
+              log(`Disconnecting socket for judge ${judgeId}: ${socketId}`);
               socket.disconnect(true);
             }
             // Remove from active judges map
             activeJudges.delete(parseInt(judgeId));
             // Emit updated judges status
             io.emit('judges-status', Array.from(activeJudges.keys()));
-            console.log('Active judges after forced logout:', Array.from(activeJudges.keys()));
+            log('Active judges after forced logout:', Array.from(activeJudges.keys()));
           }
           
           res.setHeader('Content-Type', 'application/json');
@@ -304,7 +418,8 @@ app.prepare().then(() => {
 
   server.listen(port, host, (err) => {
     if (err) throw err;
-    console.log(`> Ready on http://localhost:${port}`);
+    say(`> Ready on http://localhost:${port}`);
+    if (QUIET) say('> Quiet mode on - socket, request and database logging is hidden.');
 
     if (host === '0.0.0.0' || host === '::') {
       const os = require('os');
@@ -319,15 +434,15 @@ app.prepare().then(() => {
         }
       }
       if (addresses.length > 0) {
-        console.log('> On your network (use this on judges\' phones):');
+        say('> On your network (use this on judges\' phones):');
         for (const address of addresses) {
-          console.log(`>   http://${address}:${port}`);
+          say(`>   http://${address}:${port}`);
         }
       } else {
-        console.log('> No network connection found - only localhost works.');
+        say('> No network connection found - only localhost works.');
       }
     } else {
-      console.log(`> Bound to ${host} only - other devices cannot connect.`);
+      say(`> Bound to ${host} only - other devices cannot connect.`);
     }
   });
 });

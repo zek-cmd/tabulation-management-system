@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node server.js",
+    "dev:quiet": "node server.js --quiet",
     "build": "next build --turbopack",
     "start": "node server.js",
     "lint": "eslint",
