@@ -4,6 +4,7 @@ import { storedPhases } from "@/lib/phases";
 import { useRealtimeData } from "@/lib/useRealtimeData";
 import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
 import { computeFinalScore } from "@/lib/finalScore";
+import { awardsForPhase, contestantAwardBonus, type SpecialAwardRow } from "@/lib/specialAwards";
 
 interface RawScore {
   contestantId: number;
@@ -49,8 +50,18 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
   const [scores, setScores] = useState<RawScore[]>([]);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [criteria, setCriteria] = useState<Criteria[]>([]);
+  // Special awards of this phase, added as points to the qualified contestants.
+  const [awards, setAwards] = useState<SpecialAwardRow[]>([]);
   // Grows whenever a judge saves scores -> refetch below
   const realtimeVersion = useRealtimeData(eventId);
+
+  useEffect(() => {
+    if (!eventId) return;
+    fetch(getApiUrl(`/api/admin/special-awards?eventId=${eventId}&phase=${phase}`))
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: SpecialAwardRow[]) => setAwards(Array.isArray(data) ? data : []))
+      .catch(() => setAwards([]));
+  }, [eventId, phase, realtimeVersion]);
 
   useEffect(() => {
     fetch(getApiUrl(`/api/raw-scores?eventId=${eventId}&phase=${phase}`))
@@ -98,11 +109,22 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
 
   // Helper function to create contestant data
   const createContestantData = (contestantList: typeof contestants) => {
+    const phaseAwards = awardsForPhase(awards, phase);
     return contestantList.map((contestant) => {
       const contestantScores = filteredScores.filter((s) => s.contestantId === contestant.id);
-      const weighted = computeFinalScore(contestant.id, criteria, contestantScores);
+      const bonus = contestantAwardBonus(contestant.id, phaseAwards);
+      const weighted = computeFinalScore(contestant.id, criteria, contestantScores, null, null, bonus.points);
+      return buildRow(contestant, contestantScores, weighted, bonus);
+    });
+  };
 
-      // Get scores for each main criteria (sum of sub-criteria)
+  const buildRow = (
+    contestant: (typeof contestants)[number],
+    contestantScores: typeof filteredScores,
+    weighted: ReturnType<typeof computeFinalScore>,
+    bonus: { points: number; awards: SpecialAwardRow[] },
+  ) => {
+    // Get scores for each main criteria (sum of sub-criteria)
       const rawScores = mainCriteria.map((criteria) => {
         const criteriaSubCriteria = subCriteria.filter((c) => c.parentId === criteria.id);
         const totalScore = contestantScores
@@ -132,9 +154,13 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
         ...contestant,
         criteriaScores: rawScores,
         pieceScores,
+        // What the judges gave, with no award mixed in.
+        weightedScore: weighted ? weighted.baseScore : 0,
+        awardBonus: bonus.points,
+        awardNames: bonus.awards.map((award) => award.name),
+        // Weighted score plus the award points.
         finalScore: weighted ? weighted.finalScore : 0,
       };
-    });
   };
 
   // Create contestant data
@@ -190,7 +216,7 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
         {title && <h3 className="text-lg font-semibold mb-2">{title}</h3>}
         <div className="overflow-x-auto">
           <table className="min-w-full border text-sm">
-            <thead>
+            <thead className="bg-muted/60">
               <tr>
                 <th className="border px-2 py-1" rowSpan={2}>Contestant</th>
                 {mainCriteria.map((criteria) => {
@@ -205,6 +231,8 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
                   );
                 })}
                 <th className="border px-2 py-1 text-center" rowSpan={2}>Weighted Score</th>
+                <th className="border px-2 py-1 text-center" rowSpan={2}>Special Award</th>
+                <th className="border px-2 py-1 text-center" rowSpan={2}>Final Score</th>
               </tr>
               <tr>
                 {mainCriteria.flatMap((criteria) => [
@@ -241,7 +269,33 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
                       </React.Fragment>
                     );
                   })}
-                  <td className="border px-2 py-1 text-center font-bold">{contestant.finalScore.toFixed(2)}</td>
+                  {/* Judges' weighted score, with no award included. */}
+                  <td className="border px-2 py-1 text-center">{contestant.weightedScore.toFixed(2)}</td>
+                  {/* The award points, with the award that granted them. */}
+                  <td
+                    className="border px-2 py-1 text-center"
+                    title={contestant.awardNames.length > 0 ? contestant.awardNames.join(", ") : undefined}
+                  >
+                    {contestant.awardBonus > 0 ? (
+                      <div className="font-semibold text-green-700">
+                        +{contestant.awardBonus.toFixed(2)}
+                        <div className="text-xs font-normal text-green-800/80 leading-snug">
+                          {contestant.awardNames.join(", ")}
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-gray-400">—</span>
+                    )}
+                  </td>
+                  {/* Weighted score plus the award points. */}
+                  <td className="border px-2 py-1 text-center font-bold">
+                    {contestant.finalScore.toFixed(2)}
+                    {contestant.awardBonus > 0 && (
+                      <div className="text-xs font-normal text-muted-foreground leading-snug">
+                        {contestant.weightedScore.toFixed(2)} + {contestant.awardBonus.toFixed(2)}
+                      </div>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

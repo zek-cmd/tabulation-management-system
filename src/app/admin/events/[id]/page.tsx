@@ -23,6 +23,7 @@ import { JudgesTab } from "@/components/JudgesTab";
 import { CriteriaTab } from "@/components/CriteriaTab";
 import { ScoresTab } from "@/components/ScoresTab";
 import { ResultsTab } from "@/components/ResultsTab";
+import { SpecialAwardsTab } from "@/components/SpecialAwardsTab";
 import {
   Trophy,
   Users,
@@ -475,6 +476,10 @@ export default function EventDetailsPage() {
                   <Medal className="w-4 h-4" />
                   Results
                 </TabsTrigger>
+                <TabsTrigger value="awards" className="flex items-center gap-2">
+                  <Trophy className="w-4 h-4" />
+                  Special Awards
+                </TabsTrigger>
               </TabsList>
             </div>
 
@@ -519,6 +524,11 @@ export default function EventDetailsPage() {
                     event={event}
                     phaseNames={phaseOptions(event)}
                   />
+                </TabsContent>
+
+                {/* Special Awards Tab */}
+                <TabsContent value="awards" className="h-full">
+                  <SpecialAwardsTab event={event} currentPhase={event.currentPhase} />
                 </TabsContent>
               </div>
             </Tabs>

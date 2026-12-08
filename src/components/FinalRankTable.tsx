@@ -5,6 +5,7 @@ import { useRealtimeData } from "@/lib/useRealtimeData";
 import { genderKey, GENDER_GROUP_LABELS, GENDER_ORDER } from "@/lib/gender";
 import { formatDuration } from "@/lib/lateDeduction";
 import { computeFinalScore, rankByNetScore } from "@/lib/finalScore";
+import { awardsForPhase, contestantAwardBonus, type SpecialAwardRow } from "@/lib/specialAwards";
 
 interface RawScore {
   contestantId: number;
@@ -58,8 +59,18 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
   const [judges, setJudges] = useState<Judge[]>([]);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [criteria, setCriteria] = useState<{ id: number; name: string; parentId?: number | null; weight?: number | null }[]>([]);
+  // Special awards of this phase, and the bonus points they hand out.
+  const [awards, setAwards] = useState<SpecialAwardRow[]>([]);
   // Grows whenever a judge saves scores -> refetch below
   const realtimeVersion = useRealtimeData(eventId);
+
+  useEffect(() => {
+    if (!eventId) return;
+    fetch(getApiUrl(`/api/admin/special-awards?eventId=${eventId}&phase=${phase}`))
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: SpecialAwardRow[]) => setAwards(Array.isArray(data) ? data : []))
+      .catch(() => setAwards([]));
+  }, [eventId, phase, realtimeVersion]);
 
   useEffect(() => {
     const url = eventId ? `/api/raw-scores?eventId=${eventId}&phase=${phase}` : `/api/raw-scores?phase=${phase}`;
@@ -88,10 +99,13 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
     // The main criteria are the pieces; the rows under them are the criteria judges score.
     const subCriteriaIds = criteriaGroup.filter((c) => c.parentId).map((c) => c.id);
 
-    // Each contestant's final score: judges averaged per piece, then each piece weighted.
+    // Each contestant's final score: judges averaged per piece, then each piece weighted,
+    // then the points of any special awards they qualified for.
+    const phaseAwards = awardsForPhase(awards, phase);
     const finals = new Map<number, NonNullable<ReturnType<typeof computeFinalScore>>>();
     contestantGroup.forEach((c) => {
-      const row = computeFinalScore(c.id, criteriaGroup, scoreGroup, c.durationSeconds, eventSettings);
+      const bonus = contestantAwardBonus(c.id, phaseAwards).points;
+      const row = computeFinalScore(c.id, criteriaGroup, scoreGroup, c.durationSeconds, eventSettings, bonus);
       if (row) finals.set(c.id, row);
     });
 
@@ -133,7 +147,11 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
       ranks: number[];
       totalRank: number;
       totalScore: number;
-      finalScore: number;
+      /** The judges' weighted score, before any special award is added. */
+      weightedScore: number;
+      /** The special awards this contestant qualified for in this phase. */
+      qualifiedAwards: SpecialAwardRow[];
+      awardBonus: number;
       deduction: number;
       netScore: number;
       finalRank?: number;
@@ -146,12 +164,15 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
       const totalScore = scoreGroup
         .filter((s) => s.contestantId === c.id && subCriteriaIds.includes(s.criteriaId))
         .reduce((sum, s) => sum + s.value, 0);
+      const won = contestantAwardBonus(c.id, phaseAwards);
       return {
         contestant: c,
         ranks,
         totalRank,
         totalScore,
-        finalScore: final?.finalScore ?? totalScore,
+        weightedScore: final?.baseScore ?? totalScore,
+        qualifiedAwards: won.awards,
+        awardBonus: final?.awardBonus ?? 0,
         deduction: final?.deduction ?? 0,
         netScore: final?.netScore ?? totalScore,
       };
@@ -220,11 +241,12 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
       {title && <h3 className="text-lg font-semibold mb-2">{title}</h3>}
       <div className="overflow-x-auto">
         <table className="min-w-full border text-sm">
-          <thead>
+          <thead className="bg-muted/60">
             <tr>
               <th className="border px-2 py-1">No.</th>
-              <th className="border px-2 py-1">Name</th>
+              <th className="border px-2 py-1 text-left">Name</th>
               <th className="border px-2 py-1">Weighted Score</th>
+              <th className="border px-2 py-1">Special Award</th>
               <th className="border px-2 py-1">Time Penalty</th>
               <th className="border px-2 py-1">Final Score</th>
               <th className="border px-2 py-1">Rank</th>
@@ -246,18 +268,44 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
                       <div className="text-xs leading-snug text-gray-500 italic">{row.contestant.grade}</div>
                     )}
                   </td>
-                  <td className="border px-2 py-1 text-center font-bold">{row.finalScore.toFixed(2)}</td>
+                  {/* Judges' weighted score, with no award included. */}
+                  <td className="border px-2 py-1 text-center">{row.weightedScore.toFixed(2)}</td>
+                  {/* The award points, with the award that granted them. */}
                   <td className="border px-2 py-1 text-center">
-                    {row.deduction > 0 ? (
-                      <span className="text-red-600 font-semibold">
-                        -{row.deduction.toFixed(2)}
-                        <div className="text-xs font-normal text-gray-500">{formatDuration(row.contestant.durationSeconds)}</div>
-                      </span>
+                    {row.awardBonus > 0 ? (
+                      <div className="text-green-700 font-semibold">
+                        +{row.awardBonus.toFixed(2)}
+                        {row.qualifiedAwards.length > 0 && (
+                          <div className="text-xs font-normal text-green-800/80 leading-snug">
+                            {row.qualifiedAwards.map((award) => award.name).join(", ")}
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       <span className="text-gray-400">—</span>
                     )}
                   </td>
-                  <td className="border px-2 py-1 text-center font-bold">{row.netScore.toFixed(2)}</td>
+                  <td className="border px-2 py-1 text-center">
+                    {row.deduction > 0 ? (
+                      <div className="text-red-600 font-semibold">
+                        -{row.deduction.toFixed(2)}
+                        <div className="text-xs font-normal text-gray-500">{formatDuration(row.contestant.durationSeconds)}</div>
+                      </div>
+                    ) : (
+                      <span className="text-gray-400">—</span>
+                    )}
+                  </td>
+                  {/* Weighted + award - penalty, the number the ranking uses. */}
+                  <td className="border px-2 py-1 text-center font-bold">
+                    {row.netScore.toFixed(2)}
+                    {(row.awardBonus > 0 || row.deduction > 0) && (
+                      <div className="text-xs font-normal text-muted-foreground leading-snug">
+                        {row.weightedScore.toFixed(2)}
+                        {row.awardBonus > 0 ? ` + ${row.awardBonus.toFixed(2)}` : ""}
+                        {row.deduction > 0 ? ` − ${row.deduction.toFixed(2)}` : ""}
+                      </div>
+                    )}
+                  </td>
                   <td className="border px-2 py-1 text-center font-bold">{getOrdinalRank(row.finalRank!)}</td>
                 </tr>
               );

@@ -49,6 +49,8 @@ model Event {
   scores      Score[]
   manualFinalistSelections ManualFinalistSelection[]
   scoreSubmissions ScoreSubmission[]
+  specialAwards SpecialAward[]
+  specialAwardWinners SpecialAwardWinner[]
 
   @@map("event")
 }
@@ -88,6 +90,7 @@ model Contestant {
   scores  Score[]
   manualFinalistSelections ManualFinalistSelection[]
   scoreSubmissions ScoreSubmission[]
+  specialAwardWins SpecialAwardWinner[]
 
   @@map("contestant")
 }
@@ -172,6 +175,39 @@ model Admin {
   createdUsers Admin[] @relation("CreatedBy")
 
   @@map("admin")
+}
+
+// A bonus the admin hands out, such as "Most Facebook Reaction".
+// Its percentage is added to the weighted score of every qualified candidate:
+// an award worth 5 adds 5.00 points, it does not scale their score.
+model SpecialAward {
+  id         Int      @id @default(autoincrement())
+  event      Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId    Int
+  name       String
+  percentage Float
+  // The phase the bonus is added in, so a preliminary award does not carry over.
+  phase      String   @default("PRELIMINARY")
+  createdAt  DateTime @default(now())
+  winners    SpecialAwardWinner[]
+
+  @@index([eventId])
+  @@map("special_award")
+}
+
+// The contestants the admin marked as qualified for one award.
+model SpecialAwardWinner {
+  id           Int          @id @default(autoincrement())
+  award        SpecialAward @relation(fields: [awardId], references: [id], onDelete: Cascade)
+  awardId      Int
+  contestant   Contestant   @relation(fields: [contestantId], references: [id], onDelete: Cascade)
+  contestantId Int
+  event        Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId      Int
+
+  @@unique([awardId, contestantId])
+  @@index([eventId])
+  @@map("special_award_winner")
 }
 
 model ManualFinalistSelection {

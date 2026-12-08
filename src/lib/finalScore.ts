@@ -37,7 +37,11 @@ export interface FinalScoreRow {
   pieces: PieceResult[];
   /** Raw points the judges handed out, all criteria and all judges added up. */
   rawTotal: number;
-  /** Weighted total before the late deduction. */
+  /** Weighted total before the special awards and the late deduction. */
+  baseScore: number;
+  /** Points added by the special awards this contestant qualified for. */
+  awardBonus: number;
+  /** Weighted total including the award bonus, before the late deduction. */
   finalScore: number;
   deduction: number;
   /** finalScore minus the deduction. This is what the ranking uses. */
@@ -56,6 +60,10 @@ export function pieceWeight(piece: CriteriaNode, subs: CriteriaNode[]): number {
 /**
  * Works out the final score of one contestant.
  * Returns null when there is no main criteria to group the scores under.
+ *
+ * awardPoints is the total of the special awards this contestant qualified for,
+ * in points; it is added straight onto the weighted score (an award worth 5
+ * adds 5.00 points) before the late deduction comes off.
  */
 export function computeFinalScore(
   contestantId: number,
@@ -63,6 +71,7 @@ export function computeFinalScore(
   scores: ScoreEntry[],
   durationSeconds?: number | null,
   overtimeRule?: OvertimeRule | null,
+  awardPoints?: number | null,
 ): FinalScoreRow | null {
   const pieces = criteria.filter((c) => !c.parentId);
   if (pieces.length === 0) return null;
@@ -102,12 +111,17 @@ export function computeFinalScore(
     row.weighted = row.average * share;
   }
 
-  const finalScore = pieceRows.reduce((sum, p) => sum + p.weighted, 0);
+  const baseScore = pieceRows.reduce((sum, p) => sum + p.weighted, 0);
+  const bonusValue = Number(awardPoints);
+  const awardBonus = Number.isFinite(bonusValue) && bonusValue > 0 ? bonusValue : 0;
+  const finalScore = baseScore + awardBonus;
   const deduction = lateDeductionPoints(durationSeconds, overtimeRule);
 
   return {
     pieces: pieceRows.map(({ judgeAverages, ...rest }) => rest),
     rawTotal,
+    baseScore,
+    awardBonus,
     finalScore,
     deduction,
     netScore: finalScore - deduction,
