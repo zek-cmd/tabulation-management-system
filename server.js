@@ -326,6 +326,36 @@ app.prepare().then(() => {
       }
     }
 
+    // Handle a bulk clear of scores by the admin for one or more judges.
+    // The judge screens use this to empty every box at once, so a cleared sheet
+    // never keeps showing old numbers. Checked before the broader data-change
+    // route so the more specific URL wins.
+    if (req.url?.startsWith('/api/emit-scores-cleared/') || req.url?.startsWith('/tabulation/api/emit-scores-cleared/')) {
+      const cleanUrl = req.url.split('?')[0];
+      const urlParts = cleanUrl.split('/');
+      const isBasePath = cleanUrl.startsWith('/tabulation/');
+      const eventId = urlParts[isBasePath ? 4 : 3];
+      const phase = urlParts[isBasePath ? 5 : 4];
+      const judgeIds = (urlParts[isBasePath ? 6 : 5] || '')
+        .split(',')
+        .map(id => parseInt(id))
+        .filter(id => !isNaN(id));
+
+      if (eventId && judgeIds.length) {
+        log(`Emitting scores cleared from HTTP: eventId=${eventId}, phase=${phase}, judges=${judgeIds.join(',')}`);
+        io.to(`event-${eventId}`).emit('scores-cleared', {
+          eventId: parseInt(eventId),
+          judgeIds,
+          phase,
+        });
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true }));
+      } else {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: 'Invalid parameters' }));
+      }
+    }
+
     // Handle data change emissions from API routes
     // (admin created / edited / deleted contestants, judges or criteria)
     if (req.url?.startsWith('/api/emit-data-change/') || req.url?.startsWith('/tabulation/api/emit-data-change/')) {

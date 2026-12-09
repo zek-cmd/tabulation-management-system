@@ -386,6 +386,29 @@ export default function JudgeScorePage() {
       );
     };
 
+    // The admin cleared every score for this judge in this phase: empty all boxes,
+    // free every row and start the sheet over. Judges not named are left alone.
+    const handleScoresCleared = (data: {
+      eventId: number;
+      judgeIds: number[];
+      phase: string;
+    }) => {
+      if (!data) return;
+      setDataVersion(v => v + 1);
+      if (judgeId && !(data.judgeIds || []).map(Number).includes(Number(judgeId))) return;
+      if (event?.id && Number(data.eventId) !== Number(event.id)) return;
+
+      setScores({});
+      setSubmittedIds(new Set());
+      // Every contestant is remembered as reset, so no autosaved draft returns.
+      setResetIds(new Set(contestants.map(c => c.id)));
+
+      toast.info(
+        "The admin cleared all the scores on your sheet for this round. You can score again.",
+        { position: "bottom-center" }
+      );
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('connecting', handleConnecting);
@@ -393,6 +416,7 @@ export default function JudgeScorePage() {
     socket.on('judge-lock-changed', handleJudgeLockChanged);
     socket.on('data-changed', handleDataChanged);
     socket.on('contestant-reset', handleContestantReset);
+    socket.on('scores-cleared', handleScoresCleared);
 
     // Check if socket is already connected when we set up listeners
     if (socket.connected) {
@@ -409,6 +433,7 @@ export default function JudgeScorePage() {
       socket.off('judge-lock-changed', handleJudgeLockChanged);
       socket.off('data-changed', handleDataChanged);
       socket.off('contestant-reset', handleContestantReset);
+      socket.off('scores-cleared', handleScoresCleared);
     };
   }, [event?.id, judgeId, handleConnect, handleDisconnect, handleConnecting, contestants]);
 
