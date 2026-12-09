@@ -200,7 +200,7 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
         const ranks = judges.map((j) => groupRankings[j.id]?.[c.id] ?? "");
         const totalRank = ranks.reduce((sum, r) => sum + (typeof r === "number" ? r : 0), 0);
         const bonus = contestantAwardBonus(c.id, phaseAwards);
-        const weighted = computeFinalScore(c.id, criteria, groupScores, null, null, bonus.points);
+        const weighted = computeFinalScore(c.id, criteria, groupScores, bonus.points);
         return {
           id: c.id,
           name: c.name,
@@ -225,7 +225,7 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
       const ranks = judges.map((j) => rankings[j.id]?.[c.id] ?? "");
       const totalRank = ranks.reduce((sum, r) => sum + (typeof r === "number" ? r : 0), 0);
       const bonus = contestantAwardBonus(c.id, phaseAwards);
-      const weighted = computeFinalScore(c.id, criteria, filteredScores, null, null, bonus.points);
+      const weighted = computeFinalScore(c.id, criteria, filteredScores, bonus.points);
       return {
         id: c.id,
         name: c.name,

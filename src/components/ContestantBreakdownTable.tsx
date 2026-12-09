@@ -113,7 +113,7 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
     return contestantList.map((contestant) => {
       const contestantScores = filteredScores.filter((s) => s.contestantId === contestant.id);
       const bonus = contestantAwardBonus(contestant.id, phaseAwards);
-      const weighted = computeFinalScore(contestant.id, criteria, contestantScores, null, null, bonus.points);
+      const weighted = computeFinalScore(contestant.id, criteria, contestantScores, bonus.points);
       return buildRow(contestant, contestantScores, weighted, bonus);
     });
   };

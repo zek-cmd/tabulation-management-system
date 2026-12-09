@@ -63,11 +63,6 @@ interface Event {
   currentPhase: string;
   hasTwoPhases: boolean;
   phases?: EventPhase[] | null;
-  // The event's own over-time deduction rule, used by the final ranking.
-  timeLimitSeconds?: number | null;
-  penaltyBlockSeconds?: number | null;
-  penaltyPointsPerBlock?: number | null;
-  penaltyRoundUp?: boolean | null;
 }
 
 export function ResultsTab({ categories, categoriesLoading, eventId, event, phaseNames }: ResultsTabProps) {

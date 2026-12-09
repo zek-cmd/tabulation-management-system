@@ -9,11 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { toast, Toaster } from "sonner";
 import { getApiUrl } from "@/lib/api";
-import { describeOvertimeRule, formatLimit } from "@/lib/lateDeduction";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key } from "lucide-react";
+import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key, AlertTriangle } from "lucide-react";
 import { GenderOrderSelect } from "@/components/GenderOrderSelect";
+import { PenaltyTab } from "@/components/PenaltyTab";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PhaseEditor } from "@/components/PhaseEditor";
 import { DEFAULT_PHASES, type EventPhase, storedPhases } from "@/lib/phases";
 
@@ -41,6 +42,7 @@ type User = {
 };
 
 export default function AdminDashboard() {
+  const [dashboardTab, setDashboardTab] = useState("events");
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editEvent, setEditEvent] = useState<EventSummary | null>(null);
   const [editEventName, setEditEventName] = useState("");
@@ -62,12 +64,6 @@ export default function AdminDashboard() {
   const [editFinalistsCount, setEditFinalistsCount] = useState("");
   const [editTieBreakingStrategy, setEditTieBreakingStrategy] = useState("INCLUDE_TIES");
   const [editFormError, setEditFormError] = useState("");
-  // Over-time rule of the event being edited: limit in minutes, penalty block
-  // in seconds, points per block, and whether a started block counts.
-  const [editTimeLimitMinutes, setEditTimeLimitMinutes] = useState("10");
-  const [editPenaltyBlockSeconds, setEditPenaltyBlockSeconds] = useState("30");
-  const [editPenaltyPointsPerBlock, setEditPenaltyPointsPerBlock] = useState("1");
-  const [editPenaltyRoundUp, setEditPenaltyRoundUp] = useState(true);
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<EventSummary | null>(null);
@@ -123,10 +119,6 @@ export default function AdminDashboard() {
         setEditLogoUrl(fullEvent.logoUrl || null);
         setEditFinalistsCount(fullEvent.finalistsCount ? fullEvent.finalistsCount.toString() : "");
         setEditTieBreakingStrategy(fullEvent.tieBreakingStrategy || "INCLUDE_TIES");
-        setEditTimeLimitMinutes(String(Math.round((fullEvent.timeLimitSeconds ?? 600) / 60 * 100) / 100));
-        setEditPenaltyBlockSeconds(String(fullEvent.penaltyBlockSeconds ?? 30));
-        setEditPenaltyPointsPerBlock(String(fullEvent.penaltyPointsPerBlock ?? 1));
-        setEditPenaltyRoundUp(fullEvent.penaltyRoundUp !== false);
       }
     } catch (error) {
       console.error("Failed to fetch event details:", error);
@@ -137,10 +129,6 @@ export default function AdminDashboard() {
       setEditGenderOrder("MALE,FEMALE,MIX");
       setEditFinalistsCount("");
       setEditTieBreakingStrategy("INCLUDE_TIES");
-      setEditTimeLimitMinutes("10");
-      setEditPenaltyBlockSeconds("30");
-      setEditPenaltyPointsPerBlock("1");
-      setEditPenaltyRoundUp(true);
     }
 
     setEditFormError("");
@@ -208,11 +196,7 @@ export default function AdminDashboard() {
         separateGenders: editEventType === "PAGEANT" ? editSeparateGenders : false,
         genderOrder: editGenderOrder,
         finalistsCount: editFinalistsCount ? parseInt(editFinalistsCount) : undefined,
-        tieBreakingStrategy: editTieBreakingStrategy,
-        timeLimitSeconds: Math.round(Number(editTimeLimitMinutes) * 60),
-        penaltyBlockSeconds: Number(editPenaltyBlockSeconds),
-        penaltyPointsPerBlock: Number(editPenaltyPointsPerBlock),
-        penaltyRoundUp: editPenaltyRoundUp
+        tieBreakingStrategy: editTieBreakingStrategy
       }),
     });
     if (res.ok) {
@@ -280,11 +264,6 @@ export default function AdminDashboard() {
   const [newEventType, setNewEventType] = useState("PAGEANT");
   const [newFinalistsCount, setNewFinalistsCount] = useState("");
   const [newTieBreakingStrategy, setNewTieBreakingStrategy] = useState("INCLUDE_TIES");
-  // Over-time rule for a new event. Starts on the Jingle Beats rule.
-  const [newTimeLimitMinutes, setNewTimeLimitMinutes] = useState("10");
-  const [newPenaltyBlockSeconds, setNewPenaltyBlockSeconds] = useState("30");
-  const [newPenaltyPointsPerBlock, setNewPenaltyPointsPerBlock] = useState("1");
-  const [newPenaltyRoundUp, setNewPenaltyRoundUp] = useState(true);
   const [formError, setFormError] = useState("");
   const handleAddEvent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -305,11 +284,7 @@ export default function AdminDashboard() {
         separateGenders: newEventType === "PAGEANT" ? newSeparateGenders : false,
         genderOrder: newGenderOrder,
         finalistsCount: newFinalistsCount ? parseInt(newFinalistsCount) : undefined,
-        tieBreakingStrategy: newTieBreakingStrategy,
-        timeLimitSeconds: Math.round(Number(newTimeLimitMinutes) * 60),
-        penaltyBlockSeconds: Number(newPenaltyBlockSeconds),
-        penaltyPointsPerBlock: Number(newPenaltyPointsPerBlock),
-        penaltyRoundUp: newPenaltyRoundUp
+        tieBreakingStrategy: newTieBreakingStrategy
       }),
     });
     if (res.ok) {
@@ -344,10 +319,6 @@ export default function AdminDashboard() {
       setNewGenderOrder("MALE,FEMALE,MIX");
       setNewFinalistsCount("");
       setNewTieBreakingStrategy("INCLUDE_TIES");
-      setNewTimeLimitMinutes("10");
-      setNewPenaltyBlockSeconds("30");
-      setNewPenaltyPointsPerBlock("1");
-      setNewPenaltyRoundUp(true);
       setFormError("");
       toast.success('Event created successfully');
       const refreshed = await fetch(getApiUrl("/api/admin/events")).then(r => r.json());
@@ -1049,104 +1020,12 @@ export default function AdminDashboard() {
                       </div>
                     )}
                     <div>
-                      <label htmlFor="event-type" className="text-sm font-medium">Event Category</label>
-                      <Select value={newEventType} onValueChange={setNewEventType}>
-                        <SelectTrigger id="event-type">
-                          <SelectValue placeholder="Select event category" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PAGEANT">Pageant (with gender and grade/section)</SelectItem>
-                          <SelectItem value="GENERAL">General (drum and lyre, choral, etc.)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Switch
-                        id="separate-genders"
-                        checked={newSeparateGenders}
-                        onCheckedChange={setNewSeparateGenders}
-                      />
-                      <label htmlFor="separate-genders" className="text-sm font-medium">
-                        Separate judging by gender (Male/Female/Mix)
-                      </label>
-                    </div>
-                    {newSeparateGenders && (
-                      <div className="space-y-1">
-                        <label htmlFor="gender-order" className="text-sm font-medium">
-                          Order of the gender groups on the judges&apos; sheet
-                        </label>
-                        <GenderOrderSelect id="gender-order" value={newGenderOrder} onChange={setNewGenderOrder} />
-                        <p className="text-xs text-muted-foreground">
-                          The first group picked appears at the top of the live scoring sheet.
-                        </p>
-                      </div>
-                    )}
-                    <div>
                       <Input
                         type="date"
                         value={newEventDate}
                         onChange={e => setNewEventDate(e.target.value)}
                         required
                       />
-                    </div>
-                    <div className="space-y-2 rounded-md border p-3">
-                      <div className="text-sm font-semibold">Over-time deduction</div>
-                      <div className="text-xs text-muted-foreground">
-                        How long a performance may run before points are taken off, and how
-                        much each block of over-time costs.
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="text-xs font-medium" htmlFor="new-time-limit">Time limit (minutes)</label>
-                          <Input
-                            id="new-time-limit"
-                            type="number"
-                            step="0.5"
-                            min="0.5"
-                            value={newTimeLimitMinutes}
-                            onChange={e => setNewTimeLimitMinutes(e.target.value)}
-                          />
-                        </div>
-                        <div>
-                          <label className="text-xs font-medium" htmlFor="new-penalty-block">Block size (seconds)</label>
-                          <Input
-                            id="new-penalty-block"
-                            type="number"
-                            min="1"
-                            value={newPenaltyBlockSeconds}
-                            onChange={e => setNewPenaltyBlockSeconds(e.target.value)}
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="text-xs font-medium" htmlFor="new-penalty-points">Points per block</label>
-                        <Input
-                          id="new-penalty-points"
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          value={newPenaltyPointsPerBlock}
-                          onChange={e => setNewPenaltyPointsPerBlock(e.target.value)}
-                        />
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <Switch
-                          id="new-penalty-round-up"
-                          checked={newPenaltyRoundUp}
-                          onCheckedChange={setNewPenaltyRoundUp}
-                        />
-                        <label htmlFor="new-penalty-round-up" className="text-xs font-medium">
-                          Count a started block (off = only completed blocks count)
-                        </label>
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {describeOvertimeRule({
-                          timeLimitSeconds: Number(newTimeLimitMinutes) * 60,
-                          penaltyBlockSeconds: Number(newPenaltyBlockSeconds),
-                          penaltyPointsPerBlock: Number(newPenaltyPointsPerBlock),
-                          penaltyRoundUp: newPenaltyRoundUp
-                        })}
-                      </div>
                     </div>
                     {formError && <div className="text-destructive text-sm">{formError}</div>}
                     <div className="flex gap-2 justify-end">
@@ -1162,6 +1041,18 @@ export default function AdminDashboard() {
             </div>
           </CardHeader>
           <CardContent className="overflow-y-auto h-[calc(90vh-180px)]">
+            <Tabs value={dashboardTab} onValueChange={setDashboardTab} className="h-full flex flex-col">
+            <TabsList className="w-full mb-2 flex-shrink-0">
+              <TabsTrigger value="events" className="flex items-center gap-2">
+                <Trophy className="w-4 h-4" />
+                Events
+              </TabsTrigger>
+              <TabsTrigger value="penalties" className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4" />
+                Penalty
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="events" className="h-full min-h-0">
             {loading ? (
               <div className="text-center py-8">Loading events...</div>
             ) : (
@@ -1436,64 +1327,6 @@ export default function AdminDashboard() {
                                     required
                                   />
                                 </div>
-                                <div className="space-y-2 rounded-md border p-3">
-                                  <div className="text-sm font-semibold">Over-time deduction</div>
-                                  <div className="text-xs text-muted-foreground">
-                                    Applied to every contestant of this event when the final ranking is computed.
-                                  </div>
-                                  <div className="grid grid-cols-2 gap-2">
-                                    <div>
-                                      <label className="text-xs font-medium" htmlFor={`edit-time-limit-${event.id}`}>Time limit (minutes)</label>
-                                      <Input
-                                        id={`edit-time-limit-${event.id}`}
-                                        type="number"
-                                        step="0.5"
-                                        min="0.5"
-                                        value={editTimeLimitMinutes}
-                                        onChange={e => setEditTimeLimitMinutes(e.target.value)}
-                                      />
-                                    </div>
-                                    <div>
-                                      <label className="text-xs font-medium" htmlFor={`edit-penalty-block-${event.id}`}>Block size (seconds)</label>
-                                      <Input
-                                        id={`edit-penalty-block-${event.id}`}
-                                        type="number"
-                                        min="1"
-                                        value={editPenaltyBlockSeconds}
-                                        onChange={e => setEditPenaltyBlockSeconds(e.target.value)}
-                                      />
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <label className="text-xs font-medium" htmlFor={`edit-penalty-points-${event.id}`}>Points per block</label>
-                                    <Input
-                                      id={`edit-penalty-points-${event.id}`}
-                                      type="number"
-                                      step="0.5"
-                                      min="0"
-                                      value={editPenaltyPointsPerBlock}
-                                      onChange={e => setEditPenaltyPointsPerBlock(e.target.value)}
-                                    />
-                                  </div>
-                                  <div className="flex items-center space-x-2">
-                                    <Switch
-                                      id={`edit-penalty-round-up-${event.id}`}
-                                      checked={editPenaltyRoundUp}
-                                      onCheckedChange={setEditPenaltyRoundUp}
-                                    />
-                                    <label htmlFor={`edit-penalty-round-up-${event.id}`} className="text-xs font-medium">
-                                      Count a started block (off = only completed blocks count)
-                                    </label>
-                                  </div>
-                                  <div className="text-xs text-muted-foreground">
-                                    {describeOvertimeRule({
-                                      timeLimitSeconds: Number(editTimeLimitMinutes) * 60,
-                                      penaltyBlockSeconds: Number(editPenaltyBlockSeconds),
-                                      penaltyPointsPerBlock: Number(editPenaltyPointsPerBlock),
-                                      penaltyRoundUp: editPenaltyRoundUp
-                                    })}
-                                  </div>
-                                </div>
                                 {editFormError && <div className="text-destructive text-sm">{editFormError}</div>}
                                 <div className="flex gap-2 justify-end">
                                   <DialogClose asChild>
@@ -1552,6 +1385,11 @@ export default function AdminDashboard() {
                 )}
               </div>
             )}
+            </TabsContent>
+            <TabsContent value="penalties" className="h-full min-h-0">
+              <PenaltyTab />
+            </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
       </div>

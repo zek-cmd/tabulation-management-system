@@ -35,14 +35,6 @@ model Event {
   finalistsCount Int       @default(0)
   tieBreakingStrategy TieBreakingStrategy @default(INCLUDE_TIES)
   minScorePercent Int     @default(70) // Judges may never score below this share of a criteria's weight
-  // Rule for the over-time deduction of this event (Article IV, Section 5).
-  // Each event carries its own limit and rate: Jingle Beats is 10 minutes at
-  // 1 point per started 30 seconds, Fitmas Zumba is 15 minutes at 0.5 point per
-  // completed minute, Sleigh the Dance Floor is 9 minutes at 0.5 per minute.
-  timeLimitSeconds Int    @default(600) // Performance length allowed before any deduction
-  penaltyBlockSeconds Int @default(30) // Length of one block that costs points
-  penaltyPointsPerBlock Float @default(1) // Points taken off per block (0.5 for half a point)
-  penaltyRoundUp Boolean  @default(true) // true = every started block counts, false = only completed ones
   contestants Contestant[]
   judges      Judge[]
   criteria    Criteria[]
@@ -51,6 +43,7 @@ model Event {
   scoreSubmissions ScoreSubmission[]
   specialAwards SpecialAward[]
   specialAwardWinners SpecialAwardWinner[]
+  penalties   Penalty[]
 
   @@map("event")
 }
@@ -84,13 +77,14 @@ model Contestant {
   name    String
   sex     Sex?
   grade   String? // Grade / course of the contestant (e.g. "BSIT - 3A")
-  durationSeconds Int? // Official performance length, used for the late deduction
+  durationSeconds Int? // Official performance length, shown on the contestants list
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
   eventId Int
   scores  Score[]
   manualFinalistSelections ManualFinalistSelection[]
   scoreSubmissions ScoreSubmission[]
   specialAwardWins SpecialAwardWinner[]
+  penalties ContestantPenalty[]
 
   @@map("contestant")
 }
@@ -208,6 +202,35 @@ model SpecialAwardWinner {
   @@unique([awardId, contestantId])
   @@index([eventId])
   @@map("special_award_winner")
+}
+
+// A penalty the admin wrote by hand: a name and the points it takes off.
+// The list belongs to one event and is shared by its contestants, the way a set
+// of special awards is: the penalty says how many points it costs, then the
+// admin ticks which contestants were given it.
+model Penalty {
+  id        Int      @id @default(autoincrement())
+  name      String
+  points    Float    @default(0) // Points taken off a contestant's final score
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId   Int
+  createdAt DateTime @default(now())
+  contestants ContestantPenalty[]
+
+  @@map("penalty")
+}
+
+// One row per contestant that was given a penalty.
+model ContestantPenalty {
+  id           Int        @id @default(autoincrement())
+  penalty      Penalty    @relation(fields: [penaltyId], references: [id], onDelete: Cascade)
+  penaltyId    Int
+  contestant   Contestant @relation(fields: [contestantId], references: [id], onDelete: Cascade)
+  contestantId Int
+  createdAt    DateTime   @default(now())
+
+  @@unique([penaltyId, contestantId])
+  @@map("contestant_penalty")
 }
 
 model ManualFinalistSelection {

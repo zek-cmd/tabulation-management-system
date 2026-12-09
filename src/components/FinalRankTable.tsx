@@ -3,7 +3,7 @@ import { getApiUrl } from "@/lib/api";
 import { storedPhases } from "@/lib/phases";
 import { useRealtimeData } from "@/lib/useRealtimeData";
 import { genderKey, GENDER_GROUP_LABELS, GENDER_ORDER } from "@/lib/gender";
-import { formatDuration } from "@/lib/lateDeduction";
+import { assignmentsByPenalty, describePenalties, penaltyPointsFor, type PenaltyEntry } from "@/lib/penalty";
 import { computeFinalScore, rankByNetScore } from "@/lib/finalScore";
 import { awardsForPhase, contestantAwardBonus, type SpecialAwardRow } from "@/lib/specialAwards";
 
@@ -45,11 +45,6 @@ interface FinalRankTableProps {
     /** The phases the admin wrote for this contest */
     phases?: unknown;
     tieBreakingStrategy?: string;
-    // The event's own over-time deduction rule.
-    timeLimitSeconds?: number | null;
-    penaltyBlockSeconds?: number | null;
-    penaltyPointsPerBlock?: number | null;
-    penaltyRoundUp?: boolean | null;
   } | null;
 }
 
@@ -61,6 +56,9 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
   const [criteria, setCriteria] = useState<{ id: number; name: string; parentId?: number | null; weight?: number | null }[]>([]);
   // Special awards of this phase, and the bonus points they hand out.
   const [awards, setAwards] = useState<SpecialAwardRow[]>([]);
+  // The penalties the admin typed in for this event, and who was given each one
+  const [penalties, setPenalties] = useState<PenaltyEntry[]>([]);
+  const [penaltyOwners, setPenaltyOwners] = useState<Map<number, number[]>>(new Map());
   // Grows whenever a judge saves scores -> refetch below
   const realtimeVersion = useRealtimeData(eventId);
 
@@ -92,6 +90,27 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
       });
   }, [eventId, phase, realtimeVersion]);
 
+  // Penalties come from the admin's own list, so a change there shows up here.
+  useEffect(() => {
+    const id = eventId ?? 0;
+    if (!id) return;
+    fetch(getApiUrl(`/api/admin/penalties?eventId=${id}`))
+      .then((res) => (res.ok ? res.json() : { penalties: [] }))
+      .then((data: { penalties?: Array<PenaltyEntry & { contestantIds: number[] }> }) => {
+        const list = data.penalties ?? [];
+        setPenalties(list.map((p) => ({ id: p.id, name: p.name, points: p.points })));
+        setPenaltyOwners(
+          assignmentsByPenalty(
+            list.flatMap((p) => p.contestantIds.map((contestantId) => ({ penaltyId: p.id, contestantId })))
+          )
+        );
+      })
+      .catch(() => {
+        setPenalties([]);
+        setPenaltyOwners(new Map());
+      });
+  }, [eventId, realtimeVersion]);
+
   if (loading) return <div className="py-8 text-center">Loading...</div>;
 
   // Function to calculate rankings for a group of contestants
@@ -100,12 +119,14 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
     const subCriteriaIds = criteriaGroup.filter((c) => c.parentId).map((c) => c.id);
 
     // Each contestant's final score: judges averaged per piece, then each piece weighted,
-    // then the points of any special awards they qualified for.
+    // then the points of any special awards they qualified for,
+    // then the points of every penalty the admin gave that contestant come off.
     const phaseAwards = awardsForPhase(awards, phase);
     const finals = new Map<number, NonNullable<ReturnType<typeof computeFinalScore>>>();
     contestantGroup.forEach((c) => {
       const bonus = contestantAwardBonus(c.id, phaseAwards).points;
-      const row = computeFinalScore(c.id, criteriaGroup, scoreGroup, c.durationSeconds, eventSettings, bonus);
+      const penaltyPoints = penaltyPointsFor(c.id, penalties, penaltyOwners);
+      const row = computeFinalScore(c.id, criteriaGroup, scoreGroup, bonus, penaltyPoints);
       if (row) finals.set(c.id, row);
     });
 
@@ -178,7 +199,7 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
       };
     });
 
-    // Ranked by the final weighted score after the deduction, highest wins.
+    // Ranked by the final weighted score after the penalty, highest wins.
     rankByNetScore(contestantRows);
 
     return contestantRows;
@@ -204,14 +225,14 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
   // Get eligible contestants for this phase
   const eligibleContestants = getEligibleContestants(contestants, phase);
   const eligibleContestantIds = new Set(eligibleContestants.map(c => c.id));
-  
+
   // Filter scores to only include eligible contestants
   const filteredScores = scores.filter(s => eligibleContestantIds.has(s.contestantId));
-  
+
   // Calculate rankings
   let rankings;
   let genderRankings: Map<string, ReturnType<typeof calculateRankings>> | null = null;
-  
+
   if (eventSettings?.separateGenders) {
     // Separate rankings by gender (Male, Female, Mix, then unset/other)
     genderRankings = new Map();
@@ -247,7 +268,7 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
               <th className="border px-2 py-1 text-left">Name</th>
               <th className="border px-2 py-1">Weighted Score</th>
               <th className="border px-2 py-1">Special Award</th>
-              <th className="border px-2 py-1">Time Penalty</th>
+              <th className="border px-2 py-1">Penalty</th>
               <th className="border px-2 py-1">Final Score</th>
               <th className="border px-2 py-1">Rank</th>
             </tr>
@@ -285,12 +306,18 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
                       <span className="text-gray-400">—</span>
                     )}
                   </td>
+                  {/* The penalty points, with the penalties that took them off. */}
                   <td className="border px-2 py-1 text-center">
                     {row.deduction > 0 ? (
-                      <div className="text-red-600 font-semibold">
+                      <span
+                        className="text-red-600 font-semibold"
+                        title={describePenalties(row.contestant.id, penalties, penaltyOwners)}
+                      >
                         -{row.deduction.toFixed(2)}
-                        <div className="text-xs font-normal text-gray-500">{formatDuration(row.contestant.durationSeconds)}</div>
-                      </div>
+                        <div className="text-xs font-normal text-gray-500">
+                          {describePenalties(row.contestant.id, penalties, penaltyOwners)}
+                        </div>
+                      </span>
                     ) : (
                       <span className="text-gray-400">—</span>
                     )}

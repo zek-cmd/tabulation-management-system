@@ -9,8 +9,8 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { GENDER_OPTIONS, sexSortOrder } from "@/lib/gender";
+import { formatDuration } from "@/lib/penalty";
 import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
-import { formatDuration } from "@/lib/lateDeduction";
 import { Edit, Trash2, Plus, Users, X } from "lucide-react";
 
 type Contestant = {
@@ -306,7 +306,7 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
                     onChange={e => setNewContestantDuration(e.target.value)}
                   />
                   <p className="text-xs text-muted-foreground mt-1">
-                    Official time from first note to last. Over 10:00 costs 1 point per started 30 seconds.
+                    Official time from first note to last. Shown for reference only.
                   </p>
                 </div>
                 {addContestantError && (

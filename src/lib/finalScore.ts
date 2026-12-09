@@ -2,9 +2,7 @@
 //   1. each judge scores the criteria inside a piece,
 //   2. the judges' scores for that piece are averaged,
 //   3. the average is weighted by the piece's percentage (Christmas 30, Freestyle 30, Showdown 40),
-//   4. the weighted pieces are added up, then the late deduction comes off.
-
-import { lateDeductionPoints, type OvertimeRule } from "./lateDeduction";
+//   4. the weighted pieces are added up, then the penalty points come off.
 
 export interface CriteriaNode {
   id: number;
@@ -37,14 +35,15 @@ export interface FinalScoreRow {
   pieces: PieceResult[];
   /** Raw points the judges handed out, all criteria and all judges added up. */
   rawTotal: number;
-  /** Weighted total before the special awards and the late deduction. */
+  /** Weighted total before the special awards and the penalty. */
   baseScore: number;
   /** Points added by the special awards this contestant qualified for. */
   awardBonus: number;
-  /** Weighted total including the award bonus, before the late deduction. */
+  /** Weighted total including the award bonus, before the penalty. */
   finalScore: number;
+  /** Points taken off for this contestant's penalties. */
   deduction: number;
-  /** finalScore minus the deduction. This is what the ranking uses. */
+  /** finalScore minus the penalty. This is what the ranking uses. */
   netScore: number;
 }
 
@@ -59,19 +58,17 @@ export function pieceWeight(piece: CriteriaNode, subs: CriteriaNode[]): number {
 
 /**
  * Works out the final score of one contestant.
- * Returns null when there is no main criteria to group the scores under.
- *
  * awardPoints is the total of the special awards this contestant qualified for,
  * in points; it is added straight onto the weighted score (an award worth 5
- * adds 5.00 points) before the late deduction comes off.
+ * adds 5.00 points). `penaltyPoints` is the total of the penalties the admin
+ * gave this contestant, taken off after the awards are added.
  */
 export function computeFinalScore(
   contestantId: number,
   criteria: CriteriaNode[],
   scores: ScoreEntry[],
-  durationSeconds?: number | null,
-  overtimeRule?: OvertimeRule | null,
   awardPoints?: number | null,
+  penaltyPoints?: number | null,
 ): FinalScoreRow | null {
   const pieces = criteria.filter((c) => !c.parentId);
   if (pieces.length === 0) return null;
@@ -115,7 +112,9 @@ export function computeFinalScore(
   const bonusValue = Number(awardPoints);
   const awardBonus = Number.isFinite(bonusValue) && bonusValue > 0 ? bonusValue : 0;
   const finalScore = baseScore + awardBonus;
-  const deduction = lateDeductionPoints(durationSeconds, overtimeRule);
+  // Penalty points are typed in by the admin, so a missing value means none.
+  const typed = Number(penaltyPoints);
+  const deduction = Number.isFinite(typed) && typed > 0 ? Math.round(typed * 100) / 100 : 0;
 
   return {
     pieces: pieceRows.map(({ judgeAverages, ...rest }) => rest),
@@ -129,7 +128,7 @@ export function computeFinalScore(
 }
 
 /**
- * Ranks rows by their score after the deduction, highest first.
+ * Ranks rows by their score after the penalty, highest first.
  * Tied rows share a rank, the way most tabulations read.
  */
 export function rankByNetScore<T extends { netScore: number; finalRank?: number }>(rows: T[]): T[] {
