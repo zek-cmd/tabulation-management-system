@@ -9,7 +9,6 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { GENDER_OPTIONS, sexSortOrder } from "@/lib/gender";
-import { formatDuration } from "@/lib/penalty";
 import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
 import { Edit, Trash2, Plus, Users, X } from "lucide-react";
 
@@ -78,7 +77,6 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
   const [newContestantName, setNewContestantName] = useState("");
   const [newContestantSex, setNewContestantSex] = useState("");
   const [newContestantGrade, setNewContestantGrade] = useState("");
-  const [newContestantDuration, setNewContestantDuration] = useState("");
   const [addContestantError, setAddContestantError] = useState("");
 
   // Edit Contestant Dialog
@@ -88,7 +86,6 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
   const [editContestantName, setEditContestantName] = useState("");
   const [editContestantSex, setEditContestantSex] = useState("");
   const [editContestantGrade, setEditContestantGrade] = useState("");
-  const [editContestantDuration, setEditContestantDuration] = useState("");
   const [editContestantError, setEditContestantError] = useState("");
 
   // Delete Contestant Dialog
@@ -127,7 +124,6 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
         name: newContestantName,
         sex: isPageant ? newContestantSex : "",
         grade: isPageant ? newContestantGrade : "",
-        durationSeconds: newContestantDuration ? Number(newContestantDuration) : null,
         eventId: event.id
       }),
     });
@@ -138,7 +134,6 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
       setNewContestantName("");
       setNewContestantSex("");
       setNewContestantGrade("");
-      setNewContestantDuration("");
       setAddContestantError("");
       fetchContestants();
       toast.success("Contestant added successfully");
@@ -156,7 +151,6 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
     setEditContestantName(contestant.name);
     setEditContestantSex(contestant.sex || "");
     setEditContestantGrade(contestant.grade || "");
-    setEditContestantDuration(contestant.durationSeconds ? String(contestant.durationSeconds) : "");
     setEditContestantOpen(true);
   };
 
@@ -172,8 +166,7 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
         number: editContestantNumber,
         name: editContestantName,
         sex: isPageant ? editContestantSex : "",
-        grade: isPageant ? editContestantGrade : "",
-        durationSeconds: editContestantDuration ? Number(editContestantDuration) : null
+        grade: isPageant ? editContestantGrade : ""
       }),
     });
 
@@ -231,14 +224,12 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
               setNewContestantName("");
               setNewContestantSex("");
               setNewContestantGrade("");
-              setNewContestantDuration("");
               setAddContestantError("");
             } else {
               setNewContestantNumber("");
               setNewContestantName("");
               setNewContestantSex("");
               setNewContestantGrade("");
-              setNewContestantDuration("");
               setAddContestantError("");
             }
           }}>
@@ -297,18 +288,6 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
                     />
                   </div>
                 )}
-                <div>
-                  <Input
-                    placeholder="Performance length in seconds (optional)"
-                    type="number"
-                    min={0}
-                    value={newContestantDuration}
-                    onChange={e => setNewContestantDuration(e.target.value)}
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Official time from first note to last. Shown for reference only.
-                  </p>
-                </div>
                 {addContestantError && (
                   <div className="text-destructive text-sm">{addContestantError}</div>
                 )}
@@ -343,7 +322,6 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
                   <span className="font-semibold">#{contestant.number} {contestant.name}</span>
                   {isPageant && contestant.sex && <span className="text-sm text-muted-foreground ml-2">({contestant.sex})</span>}
                   {isPageant && contestant.grade && <span className="text-sm text-muted-foreground ml-2">• {contestant.grade}</span>}
-                  {contestant.durationSeconds ? <span className="text-sm text-muted-foreground ml-2">• {formatDuration(contestant.durationSeconds)}</span> : null}
                 </div>
                 <div className="flex gap-2">
                   <Button
@@ -430,15 +408,6 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
                 />
               </div>
             )}
-            <div>
-              <Input
-                placeholder="Performance length in seconds (optional)"
-                type="number"
-                min={0}
-                value={editContestantDuration}
-                onChange={e => setEditContestantDuration(e.target.value)}
-              />
-            </div>
             {editContestantError && (
               <div className="text-destructive text-sm">{editContestantError}</div>
             )}

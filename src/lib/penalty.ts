@@ -41,14 +41,6 @@ export function assignmentsByPenalty(
   return map;
 }
 
-/** "10:05" style label for a duration in seconds. */
-export function formatDuration(durationSeconds: number | null | undefined): string {
-  if (!durationSeconds || durationSeconds <= 0) return "—";
-  const mins = Math.floor(durationSeconds / 60);
-  const secs = durationSeconds % 60;
-  return `${mins}:${String(secs).padStart(2, "0")}`;
-}
-
 /** A plain sentence naming every penalty a contestant was given. */
 export function describePenalties(
   contestantId: number,
