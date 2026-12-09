@@ -361,7 +361,7 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
             <AlertDialogCancel disabled={clearing}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               disabled={clearing}
-              className="text-destructive-foreground"
+              className="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive/80"
               onClick={(e) => {
                 // Stay open until the request finishes, so the admin sees the result.
                 e.preventDefault();
