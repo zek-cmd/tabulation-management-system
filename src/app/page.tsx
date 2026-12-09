@@ -150,7 +150,7 @@ export default function Home() {
 
 	return (
 		<div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-primary/10 to-background p-4">
-			<Card className="w-full max-w-4xl mx-auto p-8 flex flex-col items-center gap-8 shadow-xl">
+			<Card className="w-[90vw] max-w-[90vw] mx-auto p-4 sm:p-6 lg:p-8 flex flex-col items-center gap-8 shadow-xl">
 				<h1 className="text-3xl sm:text-4xl font-bold text-center text-primary drop-shadow mb-2">
 					Tabulation System
 				</h1>
@@ -159,7 +159,7 @@ export default function Home() {
 					{events.length === 0 ? (
 						<div className="text-center text-muted-foreground py-8">No active events found.</div>
 					) : (
-						<div className="flex flex-wrap justify-center gap-4 w-full max-w-3xl">
+						<div className="flex flex-wrap justify-center gap-4 w-full">
 							{events.map((event) => (
 								<Card
 									key={event.id}
@@ -194,7 +194,7 @@ export default function Home() {
 							{judges.length === 0 ? (
 								<div className="text-center text-muted-foreground py-8">No judges found for this event.</div>
 							) : (
-								<div className="flex flex-wrap justify-center gap-4 w-full max-w-3xl">
+								<div className="flex flex-wrap justify-center gap-4 w-full">
 									{judges.map((judge) => (
 										<Card
 											key={judge.id}
