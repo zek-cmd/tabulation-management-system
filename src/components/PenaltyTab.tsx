@@ -4,17 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { Edit, Plus, Trash2, Users, AlertTriangle, Check } from "lucide-react";
 
-type EventOption = {
+type Event = {
   id: number;
   name: string;
-  date: string;
-  status?: string;
 };
 
 type Penalty = {
@@ -31,14 +28,17 @@ type Contestant = {
   grade?: string;
 };
 
+interface PenaltyTabProps {
+  event: Event;
+}
+
 /**
- * The admin's own list of penalties for one event: a name and how many points it
+ * The admin's own list of penalties for this event: a name and how many points it
  * takes off. Under each penalty the contestants who were given it are ticked, so
  * the points can be taken off their final score.
  */
-export function PenaltyTab() {
-  const [events, setEvents] = useState<EventOption[]>([]);
-  const [eventId, setEventId] = useState("");
+export function PenaltyTab({ event }: PenaltyTabProps) {
+  const eventId = event.id;
   const [penalties, setPenalties] = useState<Penalty[]>([]);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,40 +61,25 @@ export function PenaltyTab() {
   // Who was given one penalty
   const [assigning, setAssigning] = useState<Penalty | null>(null);
 
-  // The events the admin can pick from
-  useEffect(() => {
-    fetch(getApiUrl("/api/admin/events"))
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: EventOption[]) => {
-        setEvents(data);
-        if (data.length > 0) {
-          const active = data.find((e) => (e.status || "").toUpperCase() === "ACTIVE");
-          setEventId(String((active ?? data[0]).id));
-        }
-        setLoading(false);
-      })
-      .catch(() => {
-        setEvents([]);
-        setLoading(false);
-      });
-  }, []);
-
   const fetchPenalties = useCallback(() => {
     if (!eventId) {
       setPenalties([]);
+      setLoading(false);
       return;
     }
     fetch(getApiUrl(`/api/admin/penalties?eventId=${eventId}`))
       .then((res) => (res.ok ? res.json() : { penalties: [] }))
       .then((data: { penalties?: Penalty[] }) => setPenalties(data.penalties ?? []))
-      .catch(() => setPenalties([]));
+      .catch(() => setPenalties([]))
+      .finally(() => setLoading(false));
   }, [eventId]);
 
   useEffect(() => {
+    setLoading(true);
     fetchPenalties();
   }, [fetchPenalties]);
 
-  // Contestants of the chosen event, for the tick list
+  // Contestants of this event, for the tick list
   useEffect(() => {
     if (!eventId) {
       setContestants([]);
@@ -112,7 +97,7 @@ export function PenaltyTab() {
     e.preventDefault();
     setAddError("");
     if (!eventId) {
-      setAddError("Pick an event first");
+      setAddError("This event is not ready yet");
       return;
     }
     if (!newName.trim()) {
@@ -227,18 +212,6 @@ export function PenaltyTab() {
             <span className="hidden md:inline">Penalties ({penalties.length})</span>
           </div>
           <div className="flex items-center gap-2">
-            <Select value={eventId} onValueChange={setEventId}>
-              <SelectTrigger className="w-[13rem]" size="sm">
-                <SelectValue placeholder="Select event" />
-              </SelectTrigger>
-              <SelectContent>
-                {events.map((event) => (
-                  <SelectItem key={event.id} value={String(event.id)}>
-                    {event.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
             <Dialog
               open={addOpen}
               onOpenChange={(open) => {
@@ -304,11 +277,10 @@ export function PenaltyTab() {
       <div className="flex-1 overflow-y-auto pt-2">
         {loading ? (
           <div className="text-center py-8">Loading...</div>
-        ) : events.length === 0 ? (
-          <div className="text-center py-8 text-muted-foreground">No events yet</div>
         ) : penalties.length === 0 ? (
           <div className="text-center py-8 text-muted-foreground">
-            No penalties yet. Add one with its points deduction.
+            No penalties yet. Click <span className="font-medium">Add Penalty</span> to write one,
+            for example &ldquo;Late in call time&rdquo; with 2 points.
           </div>
         ) : (
           <div className="space-y-2">

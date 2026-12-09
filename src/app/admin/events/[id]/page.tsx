@@ -24,6 +24,7 @@ import { CriteriaTab } from "@/components/CriteriaTab";
 import { ScoresTab } from "@/components/ScoresTab";
 import { ResultsTab } from "@/components/ResultsTab";
 import { SpecialAwardsTab } from "@/components/SpecialAwardsTab";
+import { PenaltyTab } from "@/components/PenaltyTab";
 import {
   Trophy,
   Users,
@@ -31,6 +32,7 @@ import {
   ListChecks,
   ClipboardList,
   Medal,
+  AlertTriangle,
   ArrowLeft
 } from "lucide-react";
 
@@ -480,6 +482,10 @@ export default function EventDetailsPage() {
                   <Trophy className="w-4 h-4" />
                   Special Awards
                 </TabsTrigger>
+                <TabsTrigger value="penalties" className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4" />
+                  Penalty
+                </TabsTrigger>
               </TabsList>
             </div>
 
@@ -529,6 +535,11 @@ export default function EventDetailsPage() {
                 {/* Special Awards Tab */}
                 <TabsContent value="awards" className="h-full">
                   <SpecialAwardsTab event={event} currentPhase={event.currentPhase} />
+                </TabsContent>
+
+                {/* Penalty Tab */}
+                <TabsContent value="penalties" className="h-full">
+                  <PenaltyTab event={event} />
                 </TabsContent>
               </div>
             </Tabs>

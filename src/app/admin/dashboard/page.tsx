@@ -11,9 +11,8 @@ import { toast, Toaster } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key, AlertTriangle } from "lucide-react";
+import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key } from "lucide-react";
 import { GenderOrderSelect } from "@/components/GenderOrderSelect";
-import { PenaltyTab } from "@/components/PenaltyTab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PhaseEditor } from "@/components/PhaseEditor";
 import { DEFAULT_PHASES, type EventPhase, storedPhases } from "@/lib/phases";
@@ -1042,16 +1041,6 @@ export default function AdminDashboard() {
           </CardHeader>
           <CardContent className="overflow-y-auto h-[calc(90vh-180px)]">
             <Tabs value={dashboardTab} onValueChange={setDashboardTab} className="h-full flex flex-col">
-            <TabsList className="w-full mb-2 flex-shrink-0">
-              <TabsTrigger value="events" className="flex items-center gap-2">
-                <Trophy className="w-4 h-4" />
-                Events
-              </TabsTrigger>
-              <TabsTrigger value="penalties" className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4" />
-                Penalty
-              </TabsTrigger>
-            </TabsList>
             <TabsContent value="events" className="h-full min-h-0">
             {loading ? (
               <div className="text-center py-8">Loading events...</div>
@@ -1385,9 +1374,6 @@ export default function AdminDashboard() {
                 )}
               </div>
             )}
-            </TabsContent>
-            <TabsContent value="penalties" className="h-full min-h-0">
-              <PenaltyTab />
             </TabsContent>
             </Tabs>
           </CardContent>
