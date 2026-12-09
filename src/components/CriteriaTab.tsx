@@ -167,6 +167,10 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
       .reduce((sum, criteria) => sum + (pieceWeight(criteria)), 0);
   };
 
+  // How much of this criteria's 100% its sub-criteria already use up.
+  const getSubCriteriaTotal = (criteria: MainCriteria) =>
+    criteria.subCriterias?.reduce((sum, sub) => sum + (sub.weight || 0), 0) || 0;
+
   // A piece's share: the percentage typed on it, or the sum of its criteria if none was typed.
   function pieceWeight(criteria: MainCriteria): number {
     if (typeof criteria.weight === "number" && criteria.weight > 0) return criteria.weight;
@@ -569,7 +573,17 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
                               }
                             }}>
                               <DialogTrigger asChild>
-                                <Button variant="outline" size="sm" className="mt-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="mt-2"
+                                  disabled={getSubCriteriaTotal(criteria) >= 100}
+                                  title={
+                                    getSubCriteriaTotal(criteria) >= 100
+                                      ? "Sub-criteria already add up to 100%"
+                                      : undefined
+                                  }
+                                >
                                   <Plus className="w-4 h-4 mr-2" />
                                   Add Sub-Criteria
                                 </Button>
