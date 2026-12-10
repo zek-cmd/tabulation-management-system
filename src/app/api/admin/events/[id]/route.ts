@@ -52,8 +52,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       ...(phaseList && { phases: phaseList }),
       ...(nextCurrentPhase !== undefined && { currentPhase: nextCurrentPhase }),
       ...(tieBreakingStrategy && { tieBreakingStrategy }),
+      // 0 is kept as-is: it is the admin's "no minimum score" switch.
       ...(minScorePercent !== undefined && {
-        minScorePercent: Math.max(1, Math.min(100, Number(minScorePercent) || 70)),
+        minScorePercent: Math.max(0, Math.min(100, Math.round(Number(minScorePercent) || 0))),
       }),
     },
   });

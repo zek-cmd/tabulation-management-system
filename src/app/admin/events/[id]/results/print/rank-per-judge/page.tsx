@@ -3,6 +3,7 @@ import { getApiUrl } from "@/lib/api";
 import React, { useEffect, useState, useMemo } from "react";
 import { RankPerJudgeTable } from "@/components/RankPerJudgeTable";
 import { PrintHeader } from "@/components/print-header";
+import { useRealtimeData } from "@/lib/useRealtimeData";
 import { useParams, useSearchParams } from "next/navigation";
 
 export default function PrintRankPerJudgePage() {
@@ -13,6 +14,9 @@ export default function PrintRankPerJudgePage() {
   const [judges, setJudges] = useState<{ id: number, name: string, number: number }[]>([]);
   const [eventSettings, setEventSettings] = useState<{separateGenders: boolean, finalistsCount: number, currentPhase: string, hasTwoPhases: boolean, phases?: unknown} | null>(null);
   const [loading, setLoading] = useState(true);
+  // Redraws the page whenever the admin edits anything for this event
+  // (institution, venue, logo, judges, criteria, scores) so a printed copy is never stale.
+  const realtimeVersion = useRealtimeData(eventId);
 
   // Determine phase: use parameter if provided, otherwise use event's current phase
   const phase = useMemo(() => {
@@ -41,7 +45,7 @@ export default function PrintRankPerJudgePage() {
       });
       setLoading(false);
     });
-  }, [eventId, phase]);
+  }, [eventId, phase, realtimeVersion]);
 
   if (loading) return <div className="p-8 text-center">Loading...</div>;
 

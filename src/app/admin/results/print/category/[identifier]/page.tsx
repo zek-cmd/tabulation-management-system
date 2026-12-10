@@ -1,5 +1,6 @@
 import React from "react";
 import { CategoryRankTable } from "@/components/CategoryRankTable";
+import { PrintAutoRefresh } from "@/components/PrintAutoRefresh";
 import { PrintHeader } from "@/components/print-header";
 import { getApiUrl } from "@/lib/api";
 
@@ -32,6 +33,7 @@ export default async function PrintCategoryResultsPage({ params }: Props) {
 
   return (
     <div className="min-h-screen p-8 print:bg-white print:text-black flex flex-col items-center">
+      <PrintAutoRefresh />
       <PrintHeader event={data.event || null} />
       <div className="w-full max-w-5xl">
         <h1 className="text-2xl font-bold mb-4 text-center">{data.criteria?.name || identifier}</h1>

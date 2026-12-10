@@ -6,6 +6,7 @@ import { getApiUrl } from "@/lib/api";
 import { useRealtimeData } from "@/lib/useRealtimeData";
 import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
 import { sortByNumberThenName } from "@/lib/contestantSort";
+import { computeFinalScore } from "@/lib/finalScore";
 interface RawScore {
   contestantId: number;
   contestantName: string;
@@ -107,14 +108,20 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
   // Number first; contestants sharing a number are ordered by name (A-Z).
   const sortedContestants = sortByNumberThenName(eligibleContestants);
   
-  // Calculate totals for eligible contestants only
+  // The total shown is the weighted score, worked out the same way as the
+  // results tables: each judge's piece average, weighted by the piece's share.
   const totals = sortedContestants.map((c) => {
-    let total = 0;
-    mainGroups.forEach((main) => {
-      main.subCriterias.forEach((sub) => {
-        total += scoreMap[`${c.id}_${sub.id}`] || 0;
-      });
-    });
+    const weighted = computeFinalScore(
+      c.id,
+      criteria,
+      raw.map((s) => ({
+        contestantId: s.contestantId,
+        judgeId: s.judgeId,
+        criteriaId: s.criteriaId,
+        value: s.value,
+      }))
+    );
+    const total = weighted ? weighted.baseScore : 0;
     return { id: c.id, number: c.number, name: c.name, total, sex: c.sex, grade: c.grade };
   });
   
@@ -200,7 +207,7 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
               </th>
             ))}
             <th className="border-b-2 border-l-2 border-muted p-2 text-center align-bottom" rowSpan={2}>
-              Total Score
+              Weighted Score
             </th>
             <th className="border-b-2 border-muted p-2 text-center align-bottom" rowSpan={2}>
               Rank

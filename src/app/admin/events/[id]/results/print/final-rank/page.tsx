@@ -5,6 +5,7 @@ import { isMultiPhase, phaseLabel, storedPhases } from "@/lib/phases";
 import React, { useEffect, useState, useMemo } from "react";
 import { PrintHeader } from "@/components/print-header";
 import { FinalRankTable } from "@/components/FinalRankTable";
+import { useRealtimeData } from "@/lib/useRealtimeData";
 import { useParams, useSearchParams } from "next/navigation";
 
 export default function PrintFinalRankPage() {
@@ -14,6 +15,9 @@ export default function PrintFinalRankPage() {
   const [data, setData] = useState<{event: unknown, judges: {id: number, name: string, number: number}[], contestants: unknown[]} | null>(null);
   const [eventSettings, setEventSettings] = useState<{separateGenders: boolean, finalistsCount: number, currentPhase: string, hasTwoPhases: boolean, phases?: unknown} | null>(null);
   const [loading, setLoading] = useState(true);
+  // Redraws the page whenever the admin edits anything for this event
+  // (institution, venue, logo, judges, criteria, scores) so a printed copy is never stale.
+  const realtimeVersion = useRealtimeData(eventId);
 
   // Determine phase: use parameter if provided, otherwise use event's current phase
   const phase = useMemo(() => {
@@ -41,7 +45,7 @@ export default function PrintFinalRankPage() {
       });
       setLoading(false);
     });
-  }, [eventId, phase]);
+  }, [eventId, phase, realtimeVersion]);
 
   if (loading) return <div className="p-8 text-center">Loading...</div>;
   if (!data || !data.contestants || data.contestants.length === 0) {

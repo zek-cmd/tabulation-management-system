@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { isMultiPhase, phaseLabel, phaseOptions, type EventPhase } from "@/lib/phases";
+import { isMinScoreEnabled } from "@/lib/scoreLimits";
 import { ListChecks, Edit, Trash2, Plus, X } from "lucide-react";
 
 type Event = {
@@ -57,15 +59,64 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
   const multiPhase = isMultiPhase(event);
   const multiPhaseWithChoices = multiPhase && phases.length > 1;
 
-  // Minimum score a judge may give, as a share of each criteria's weight (per event)
+  // Minimum score a judge may give, as a share of each criteria's weight (per event).
+  // A stored 0 is the switch being off, so the field comes back at 70 when it is turned on again.
   const [minScorePercent, setMinScorePercent] = useState<string>(
-    String(event?.minScorePercent ?? 70)
+    String(event?.minScorePercent || 70)
   );
   const [savingMinScore, setSavingMinScore] = useState(false);
+  // Held here as well as in the event row, so the switch flips the moment it is
+  // pressed even before the dashboard fetches the event again.
+  const [minScoreOn, setMinScoreOn] = useState<boolean>(isMinScoreEnabled(event?.minScorePercent));
 
+  // Puts the number and Save button back at 70 the moment the floor is switched on.
   useEffect(() => {
-    setMinScorePercent(String(event?.minScorePercent ?? 70));
+    setMinScorePercent(String(event?.minScorePercent || 70));
+    setMinScoreOn(isMinScoreEnabled(event?.minScorePercent));
   }, [event?.minScorePercent, event?.id]);
+
+  /**
+   * The on/off switch beside the minimum score. Switching it off saves 0, which
+   * is the stored "no floor" value; switching it on saves the percentage shown.
+   */
+  const handleToggleMinScore = async (enabled: boolean) => {
+    const value = enabled ? Number(minScorePercent) || 70 : 0;
+    const previous = minScoreOn;
+    setMinScoreOn(enabled);
+    setSavingMinScore(true);
+    try {
+      const res = await fetch(getApiUrl(`/api/admin/events/${event.id}`), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: event.name,
+          date: event.date,
+          status: event.status,
+          institutionName: event.institutionName,
+          institutionAddress: event.institutionAddress,
+          venue: event.venue,
+          hasTwoPhases: event.hasTwoPhases,
+          minScorePercent: value,
+        }),
+      });
+      if (res.ok) {
+        setMinScorePercent(String(value || 70));
+        toast.success(
+          enabled
+            ? `Minimum score switched on at ${value}% of each criteria's weight`
+            : "Minimum score switched off - judges may give any score"
+        );
+      } else {
+        setMinScoreOn(previous);
+        toast.error("Failed to change the minimum score setting");
+      }
+    } catch {
+      setMinScoreOn(previous);
+      toast.error("Failed to change the minimum score setting");
+    } finally {
+      setSavingMinScore(false);
+    }
+  };
 
   const handleSaveMinScorePercent = async () => {
     const value = Number(minScorePercent);
@@ -343,23 +394,39 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
         <div>
           <div className="text-sm font-medium">Minimum score a judge may give</div>
           <div className="text-xs text-muted-foreground">
-            A share of each criteria&apos;s weight.
+            {minScoreOn
+              ? "A share of each criteria's weight."
+              : "Off - judges may type any score, down to 0."}
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Input
-            type="number"
-            min={1}
-            max={100}
-            step={1}
-            value={minScorePercent}
-            onChange={(e) => setMinScorePercent(e.target.value)}
-            className="w-24"
+          <Switch
+            checked={minScoreOn}
+            disabled={savingMinScore}
+            onCheckedChange={(checked) => handleToggleMinScore(checked)}
+            aria-label="Turn the minimum score on or off"
           />
-          <span className="text-sm text-muted-foreground">%</span>
-          <Button size="sm" onClick={handleSaveMinScorePercent} disabled={savingMinScore}>
-            {savingMinScore ? "Saving..." : "Save"}
-          </Button>
+          <span className="text-sm text-muted-foreground">
+            {minScoreOn ? "On" : "Off"}
+          </span>
+          {/* The number and Save only exist while the floor is switched on */}
+          {minScoreOn && (
+            <>
+              <Input
+                type="number"
+                min={1}
+                max={100}
+                step={1}
+                value={minScorePercent}
+                onChange={(e) => setMinScorePercent(e.target.value)}
+                className="w-24"
+              />
+              <span className="text-sm text-muted-foreground">%</span>
+              <Button size="sm" onClick={handleSaveMinScorePercent} disabled={savingMinScore}>
+                {savingMinScore ? "Saving..." : "Save"}
+              </Button>
+            </>
+          )}
         </div>
       </div>
       <div className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-30 border-b flex-shrink-0 py-2 px-0">

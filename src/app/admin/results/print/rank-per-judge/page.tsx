@@ -3,11 +3,14 @@ import { getApiUrl } from "@/lib/api";
 import React, { useEffect, useState } from "react";
 import { RankPerJudgeTable } from "@/components/RankPerJudgeTable";
 import { PrintHeader } from "@/components/print-header";
+import { useRealtimeData } from "@/lib/useRealtimeData";
 
 export default function PrintRankPerJudgePage() {
   const [event, setEvent] = useState<{ id: number, name: string } | null>(null);
   const [judges, setJudges] = useState<{ id: number, name: string, number: number }[]>([]);
   const [loading, setLoading] = useState(true);
+  // Redraws the header, the table and the judge signatures on every admin edit.
+  const realtimeVersion = useRealtimeData(null);
 
   useEffect(() => {
     fetch(getApiUrl("/api/raw-scores"))
@@ -17,7 +20,7 @@ export default function PrintRankPerJudgePage() {
         setJudges(data.judges || []);
         setLoading(false);
       });
-  }, []);
+  }, [realtimeVersion]);
 
   if (loading) return <div className="p-8 text-center">Loading...</div>;
 

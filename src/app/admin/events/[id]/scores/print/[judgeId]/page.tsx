@@ -4,6 +4,7 @@ import { getApiUrl } from "@/lib/api";
 import { RawScoresTable } from "@/components/RawScoresTable";
 import { PrintHeader } from "@/components/print-header";
 import { PrintFooter } from "@/components/print-footer";
+import { useRealtimeData } from "@/lib/useRealtimeData";
 import * as React from "react";
 
 export default function PrintRawScoresPage({ params, searchParams }: { params: Promise<{ id: string; judgeId: string }>; searchParams: Promise<{ phase?: string }> }) {
@@ -18,6 +19,9 @@ export default function PrintRawScoresPage({ params, searchParams }: { params: P
     logoUrl?: string | null;
   } | null>(null);
   const [judge, setJudge] = React.useState<{ name: string, number: string } | null>(null);
+  // Redraws the header and the judge's signature whenever the admin edits the
+  // event (institution, address, venue, logo) or renames the judge.
+  const realtimeVersion = useRealtimeData(id);
 
   React.useEffect(() => {
     fetch(getApiUrl(`/api/admin/events/${id}`))
@@ -45,7 +49,7 @@ export default function PrintRawScoresPage({ params, searchParams }: { params: P
           setJudge(null);
         }
       });
-  }, [id, judgeId]);
+  }, [id, judgeId, realtimeVersion]);
 
   return (
     <div className="min-h-screen p-8 flex flex-col items-center">
