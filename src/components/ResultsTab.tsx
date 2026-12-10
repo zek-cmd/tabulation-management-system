@@ -272,7 +272,8 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                       </Button>
                     </DialogTrigger>
                     <DialogContent
-                      className="w-full max-w-none sm:max-w-4xl flex flex-col"
+                      className="w-full flex flex-col"
+                      style={{ width: "90vw", maxWidth: "90vw" }}
                     >
                       <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                         <div className="flex items-center gap-2">
@@ -333,7 +334,8 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                       </Button>
                     </DialogTrigger>
                     <DialogContent
-                      className="w-full max-w-none sm:max-w-4xl flex flex-col"
+                      className="w-full flex flex-col"
+                      style={{ width: "90vw", maxWidth: "90vw" }}
                     >
                       <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                         <div className="flex items-center gap-2">
@@ -364,7 +366,8 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                       </Button>
                     </DialogTrigger>
                     <DialogContent
-                      className="w-full max-w-none sm:max-w-4xl flex flex-col"
+                      className="w-full flex flex-col"
+                      style={{ width: "90vw", maxWidth: "90vw" }}
                     >
                       <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                         <div className="flex items-center gap-2">

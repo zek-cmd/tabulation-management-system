@@ -546,7 +546,8 @@ export default function EventDetailsPage() {
 
             <Dialog open={rawDialogOpen} onOpenChange={setRawDialogOpen}>
               <DialogContent
-                className="w-full max-w-none sm:max-w-4xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col"
+                className="w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col"
+                style={{ width: "90vw", maxWidth: "90vw" }}
               >
                 <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
                   <DialogTitle className="text-lg">
