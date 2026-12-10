@@ -377,22 +377,16 @@ export async function importEventFromSql(
       statements.filter((statement) => statement.table === table);
 
     // Order matters: a row is only written once everything it points at exists.
-    // Contestants and judges first, then criteria (which may point at a parent
-    // criteria), then the awards and penalties, and finally the rows that
-    // point at all of those.
-    const simpleOrder: TableName[] = [
-      "contestant",
-      "judge",
-      "special_award",
-      "penalty",
-      "score_submission",
-      "special_award_winner",
-      "contestant_penalty",
-      "manual_finalist_selection",
-      "score",
-    ];
+    // The rows with nothing to look up go first, then the criteria (which may
+    // point at a parent criteria), and only after those the rows that point at
+    // contestants, judges, criteria and awards.
+    //
+    // A score points at a criteria, so it must come after the criteria block
+    // below - writing it earlier would leave criteriaId with no parent to map
+    // to and the insert would fail.
+    const parentOrder: TableName[] = ["contestant", "judge", "special_award", "penalty"];
 
-    for (const table of simpleOrder) {
+    for (const table of parentOrder) {
       for (const statement of byTable(table)) {
         await insertRow(tx, table, statement.row, idMap, {});
         counts[table] = (counts[table] ?? 0) + 1;
@@ -433,6 +427,23 @@ export async function importEventFromSql(
       pending = next;
     }
 
+    // Everything that points at a contestant, judge, criteria, award or penalty.
+    // Only now is every parent of every row in this file already written.
+    const childOrder: TableName[] = [
+      "score_submission",
+      "special_award_winner",
+      "contestant_penalty",
+      "manual_finalist_selection",
+      "score",
+    ];
+
+    for (const table of childOrder) {
+      for (const statement of byTable(table)) {
+        await insertRow(tx, table, statement.row, idMap, {});
+        counts[table] = (counts[table] ?? 0) + 1;
+      }
+    }
+
     return {
       eventId: insertedEventId,
       name: String(eventRow.row.name),
@@ -467,7 +478,15 @@ async function insertRow(
     const key = FOREIGN_KEYS[column];
     if (key && value !== null && value !== undefined) {
       const mapped = idMap[key.table]?.get(Number(value));
-      if (mapped === undefined) continue; // parent really is gone; leave the column unset
+      if (mapped === undefined) {
+        // The parent this row points at was never written. Skipping the column
+        // used to fail much later with a confusing "doesn't have a default
+        // value" message from MySQL, so it is named here instead.
+        throw new Error(
+          `The ${table} row points at a ${key.parent} row that is not in this file ` +
+            `(${column} = ${String(value)}). Nothing was imported.`
+        );
+      }
       data[column] = mapped;
       continue;
     }
