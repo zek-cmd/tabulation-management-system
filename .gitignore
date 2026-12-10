@@ -46,3 +46,6 @@ next-env.d.ts
 /public/uploads/*
 !/public/uploads/.gitkeep
 /src/generated/prisma
+
+# database backups written while fixing things on this machine
+/backups/

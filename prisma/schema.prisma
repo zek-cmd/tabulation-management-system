@@ -121,6 +121,9 @@ model Criteria {
   scores     Score[]
 
   @@unique([identifier, eventId, phase])
+  // The criteria tab and every score/print page load one event's criteria for
+  // one phase, so the pair is read together.
+  @@index([eventId, phase])
   @@map("criteria")
 }
 
@@ -137,6 +140,12 @@ model Score {
   eventId      Int
   phase        String    @default("PRELIMINARY")
 
+  // Read as "this judge's sheet for this event in this phase" on every judge
+  // save, and deleted the same way when a judge or the admin resets scores.
+  @@index([judgeId, eventId, phase])
+  // Read as "every score in this event for this phase" by the raw scores,
+  // category sheets and every print page.
+  @@index([eventId, phase])
   @@map("score")
 }
 
@@ -155,6 +164,9 @@ model ScoreSubmission {
   submittedAt  DateTime @default(now())
 
   @@unique([judgeId, contestantId, phase])
+  // "Clear every submission of these judges in this event and phase" - what
+  // the admin's reset buttons do.
+  @@index([eventId, judgeId, phase])
   @@map("score_submission")
 }
 
@@ -217,6 +229,8 @@ model Penalty {
   createdAt DateTime @default(now())
   contestants ContestantPenalty[]
 
+  // The penalty tab lists one event's penalties, newest first.
+  @@index([eventId, createdAt])
   @@map("penalty")
 }
 

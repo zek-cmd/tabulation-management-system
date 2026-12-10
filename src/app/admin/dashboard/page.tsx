@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog";
@@ -11,7 +11,7 @@ import { toast, Toaster } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key } from "lucide-react";
+import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key, Download, Upload } from "lucide-react";
 import { GenderOrderSelect } from "@/components/GenderOrderSelect";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PhaseEditor } from "@/components/PhaseEditor";
@@ -328,6 +328,69 @@ export default function AdminDashboard() {
     }
   };
   const [events, setEvents] = useState<EventSummary[]>([]);
+  // Event backup: one card can be downloading, and one file can be importing,
+  // at a time - both flags only drive their button's busy state.
+  const [backupId, setBackupId] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Downloads one event and everything under it as a .sql backup file.
+  const downloadBackup = async (event: EventSummary) => {
+    setBackupId(event.id);
+    try {
+      const res = await fetch(getApiUrl(`/api/admin/events/${event.id}/backup`));
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Backup failed");
+      }
+      // The file name comes from the server, so the event name is in it.
+      const disposition = res.headers.get("content-disposition") || "";
+      const match = /filename="([^"]+)"/.exec(disposition);
+      const fileName = match ? match[1] : `event-${event.id}-backup.sql`;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Backup downloaded");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Backup failed");
+    } finally {
+      setBackupId(null);
+    }
+  };
+
+  // Reads a chosen .sql backup and creates a new event from it.
+  const handleImportFile = async (changeEvent: React.ChangeEvent<HTMLInputElement>) => {
+    const file = changeEvent.target.files?.[0];
+    // Clear the input at once so choosing the same file twice works.
+    changeEvent.target.value = "";
+    if (!file) return;
+
+    setImporting(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch(getApiUrl("/api/admin/events/import"), { method: "POST", body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Import failed");
+      }
+      const counts = data.counts || {};
+      toast.success(
+        `Restored "${data.name}" - ${counts.contestant || 0} contestants, ${counts.judge || 0} judges, ${counts.score || 0} scores`
+      );
+      setRefreshEvents(k => k + 1);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Import failed");
+    } finally {
+      setImporting(false);
+    }
+  };
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -845,6 +908,18 @@ export default function AdminDashboard() {
                     </div>
                   </SheetContent>
                 </Sheet>
+                {/* Import: reads a backup file back in as a brand new event. */}
+                <Button variant="outline" onClick={() => importInputRef.current?.click()} disabled={importing}>
+                  <Upload className="w-4 h-4" />
+                  <span className="hidden md:inline">{importing ? "Importing..." : "Import Backup"}</span>
+                </Button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept=".sql,text/plain,application/sql"
+                  className="hidden"
+                  onChange={handleImportFile}
+                />
                 <Dialog open={open} onOpenChange={setOpen}>
                   <DialogTrigger asChild>
                     <Button variant="default">
@@ -1135,6 +1210,7 @@ export default function AdminDashboard() {
                             </span>
                           </div>
                           <div className="flex items-center gap-1">
+                            <Button variant="outline" title="Download backup (.sql)" onClick={e => {e.stopPropagation(); downloadBackup(event);}} className="flex items-center gap-1" size="sm" disabled={backupId === event.id}><Download className="w-4 h-4" /></Button>
                             <Button variant="outline" onClick={e => {e.stopPropagation(); openEditDialog(event);}} className="flex items-center gap-1" size="sm"><Edit className="w-4 h-4" /></Button>
                             <Button variant="destructive" onClick={e => {e.stopPropagation(); handleDeleteClick(event);}} size="sm"><Trash2 className="w-4 h-4" /></Button>
                           </div>
