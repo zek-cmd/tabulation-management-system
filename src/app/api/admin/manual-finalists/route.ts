@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+// One connection pool for the whole app, not one per route.
+import { prisma } from "@/lib/prisma";
 import { GENDERS } from "@/lib/gender";
 import { storedPhases } from "@/lib/phases";
-
-const prisma = new PrismaClient();
 
 export async function POST(request: Request) {
   try {

@@ -28,6 +28,8 @@ export const EVENT_TABLES = [
   "penalty",
   "contestant_penalty",
   "manual_finalist_selection",
+  "chat_thread",
+  "chat_message",
 ] as const;
 
 type TableName = (typeof EVENT_TABLES)[number];
@@ -41,6 +43,7 @@ const FOREIGN_KEYS: Record<string, { table: TableName; parent: TableName }> = {
   parentId: { table: "criteria", parent: "criteria" },
   awardId: { table: "special_award", parent: "special_award" },
   penaltyId: { table: "penalty", parent: "penalty" },
+  threadId: { table: "chat_thread", parent: "chat_thread" },
 };
 
 // ---------------------------------------------------------------- SQL writing
@@ -236,6 +239,19 @@ export async function exportEventToSql(
     where: { eventId },
     orderBy: { id: "asc" },
   });
+  // The judge/admin conversations belong to this event's judges, so a restore
+  // brings back the questions that were asked during the event.
+  const chatThreads = await prisma.chatThread.findMany({
+    where: { judge: { eventId } },
+    orderBy: { id: "asc" },
+  });
+  const chatMessages =
+    chatThreads.length === 0
+      ? []
+      : await prisma.chatMessage.findMany({
+          where: { threadId: { in: chatThreads.map((thread: { id: number }) => thread.id) } },
+          orderBy: { id: "asc" },
+        });
 
   // The logo file itself travels inside the backup as base64, so restoring on
   // another machine keeps the institution logo.
@@ -264,6 +280,8 @@ export async function exportEventToSql(
     ["penalty", penalties],
     ["contestant_penalty", contestantPenalties],
     ["manual_finalist_selection", manualSelections],
+    ["chat_thread", chatThreads],
+    ["chat_message", chatMessages],
   ];
 
   const stamp = formatDate(new Date()).replace(/[-:]/g, "").replace(" ", "-");
@@ -435,6 +453,8 @@ export async function importEventFromSql(
       "contestant_penalty",
       "manual_finalist_selection",
       "score",
+      "chat_thread",
+      "chat_message",
     ];
 
     for (const table of childOrder) {

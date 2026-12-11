@@ -10,6 +10,7 @@ import "../score-shake.css";
 
 import { Fragment, useEffect, useState, useCallback, useRef } from "react";
 import { connectJudgeSocket, disconnectJudgeSocket, joinEventRoom } from "@/lib/judgeSocket";
+import { JudgeChatFab } from "@/components/ChatPanel";
 import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -275,9 +276,10 @@ export default function JudgeScorePage() {
   useEffect(() => {
     async function fetchData() {
       // First fetch the judge to get eventId (and pick up any admin edit)
-      const judgeRes = await fetch(getApiUrl(`/api/admin/judges`));
-      const judgeData = await judgeRes.json();
-      const foundJudge = judgeData.find((j: { id: number }) => j.id.toString() === judgeId);
+      // Only this judge's own record is needed. Fetching the whole judge list
+      // every time loaded every judge of every event just to find one.
+      const judgeRes = await fetch(getApiUrl(`/api/admin/judges/${judgeId}`));
+      const foundJudge = judgeRes.ok ? await judgeRes.json() : null;
       if (!foundJudge) return;
       setJudge(foundJudge);
 
@@ -1373,6 +1375,10 @@ export default function JudgeScorePage() {
           </p>
         </form>
       </Card>
+      {/* The judge can ask the admin anything from here, without leaving the sheet. */}
+      {judgeId && event?.id && (
+        <JudgeChatFab judgeId={Array.isArray(judgeId) ? judgeId[0] : judgeId} judgeName={judge?.name} eventId={event.id} />
+      )}
     </div>
   );
 }

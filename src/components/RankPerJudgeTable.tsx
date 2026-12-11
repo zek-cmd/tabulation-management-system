@@ -162,7 +162,9 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
       }
     });
 
-    return judgeRanks;
+    // Reads "the judge's own placing" and "the score that placing came from" -
+    // the weighted score worked out from that judge's raw score sheet alone.
+    return { judgeRanks, judgeWeights: judgeScores };
   };
 
   // Function to get eligible contestants for the current phase
@@ -196,6 +198,8 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
     grade?: string;
     /** Each judge's own placing for this contestant. */
     ranks: (number | string)[];
+    /** Each judge's own weighted score, taken from that judge's raw score sheet. */
+    judgeScores: (number | string)[];
     /** What the judges gave, with no award or penalty mixed in. */
     weightedScore: number;
     /** Points from the special awards this contestant qualified for. */
@@ -213,9 +217,14 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
     groupContestants: Contestant[],
     groupScores: RawScore[],
     rankings: Record<number, Record<number, number>>,
+    judgeWeights: Record<number, { contestantId: number; value: number }[]>,
   ): RankRow[] => {
     const rows: RankRow[] = groupContestants.map((c) => {
       const ranks = judges.map((j) => rankings[j.id]?.[c.id] ?? "");
+      const judgeScores = judges.map((j) => {
+        const entry = judgeWeights[j.id]?.find((e) => e.contestantId === c.id);
+        return entry ? entry.value : "";
+      });
       const won = contestantAwardBonus(c.id, phaseAwards);
       const penaltyPoints = penaltyPointsFor(c.id, penalties, penaltyOwners);
       const weighted = computeFinalScore(c.id, criteria, groupScores, won.points, penaltyPoints);
@@ -225,6 +234,7 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
         number: c.number ?? 0,
         grade: c.grade,
         ranks,
+        judgeScores,
         weightedScore: weighted ? weighted.baseScore : 0,
         awardBonus: weighted ? weighted.awardBonus : 0,
         deduction: weighted ? weighted.deduction : 0,
@@ -249,16 +259,16 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
       if (groupContestants.length === 0) continue;
 
       const groupScores = filteredScores.filter(s => groupContestants.some(gc => gc.id === s.contestantId));
-      const groupRankings = calculateRankings(groupContestants, groupScores, judges, criteria);
+      const { judgeRanks, judgeWeights } = calculateRankings(groupContestants, groupScores, judges, criteria);
 
-      genderContestantRows.set(key, buildRows(groupContestants, groupScores, groupRankings));
+      genderContestantRows.set(key, buildRows(groupContestants, groupScores, judgeRanks, judgeWeights));
     }
 
     contestantRows = null;
   } else {
     // Unified - calculate ranks for all contestants together
-    const rankings = calculateRankings(eligibleContestants, filteredScores, judges, criteria);
-    contestantRows = buildRows(eligibleContestants, filteredScores, rankings);
+    const { judgeRanks, judgeWeights } = calculateRankings(eligibleContestants, filteredScores, judges, criteria);
+    contestantRows = buildRows(eligibleContestants, filteredScores, judgeRanks, judgeWeights);
     genderContestantRows = null;
   }
 
@@ -280,7 +290,6 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
                     {judge.name && judge.name.trim() ? judge.name : `Judge ${judge.number}`}
                   </th>
                 ))}
-                <th className="border px-2 py-1 text-center">Weighted Score</th>
                 <th className="border px-2 py-1 text-center">Final Score</th>
                 <th className="border px-2 py-1 text-center">Final Rank</th>
               </tr>
@@ -288,12 +297,16 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
             <tbody>
               {rows.map((row, idx) => {
                 let rowClass = "";
+                let medalClass = "";
                 if (row.finalRank === 1) {
-                  rowClass = "bg-yellow-100 font-bold";
+                  rowClass = "font-bold";
+                  medalClass = "rank-medal-1 rank-medal-text-1";
                 } else if (row.finalRank === 2) {
-                  rowClass = "bg-gray-200 font-semibold";
+                  rowClass = "font-semibold";
+                  medalClass = "rank-medal-2 rank-medal-text-2";
                 } else if (row.finalRank === 3) {
-                  rowClass = "bg-orange-100 font-semibold";
+                  rowClass = "font-semibold";
+                  medalClass = "rank-medal-3 rank-medal-text-3";
                 }
                 return (
                   <tr key={row.id} className={rowClass}>
@@ -304,16 +317,26 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
                         <div className="text-xs leading-snug text-gray-500 italic">{row.grade}</div>
                       )}
                     </td>
-                    {row.ranks.map((r, i) => (
-                      <td className="border px-2 py-1 text-center" key={i}>{typeof r === "number" ? r : ""}</td>
-                    ))}
-                    {/* Judges' weighted score, with no award or penalty included. */}
-                    <td className="border px-2 py-1 text-center">{row.weightedScore.toFixed(2)}</td>
+                    {row.judgeScores.map((score, i) => {
+                      const rank = row.ranks[i];
+                      return (
+                        <td className="border px-2 py-1 text-center" key={i}>
+                          {typeof score === "number" ? (
+                            <span className="font-semibold">{score.toFixed(2)}</span>
+                          ) : (
+                            ""
+                          )}
+                          {typeof rank === "number" && (
+                            <div className="text-[11px] leading-tight text-muted-foreground">{getOrdinalRank(rank)}</div>
+                          )}
+                        </td>
+                      );
+                    })}
                     {/* Weighted + award - penalty, the number the ranking uses. */}
                     <td className="border px-2 py-1 text-center font-bold">
                       {row.netScore.toFixed(2)}
                     </td>
-                    <td className="border px-2 py-1 text-center font-bold">{getOrdinalRank(row.finalRank ?? 0)}</td>
+                    <td className={`border px-2 py-1 text-center font-bold ${medalClass}`}>{getOrdinalRank(row.finalRank ?? 0)}</td>
                   </tr>
                 );
               })}

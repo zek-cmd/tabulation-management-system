@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+// One connection pool for the whole app, not one per route.
+import { prisma } from "@/lib/prisma";
 
 // Which phases of this event already hold scores.
 //

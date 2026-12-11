@@ -63,12 +63,21 @@ export async function GET(req: NextRequest) {
       eventId: event.id, 
       ...(phaseParam && { phase: phaseParam })
     },
-    include: { contestant: true, judge: true, criteria: true },
+    // Only the columns the sheet prints. Including the whole contestant and
+    // judge rows sent the same name and number over and over, once per score.
+    select: {
+      contestantId: true,
+      judgeId: true,
+      criteriaId: true,
+      value: true,
+      contestant: { select: { name: true } },
+      judge: { select: { number: true, name: true } },
+      criteria: { select: { name: true, identifier: true } },
+    },
   });
 
   // Structure: [{ contestantId, contestantName, judgeId, judgeNumber, judgeName, criteriaId, criteriaName, value }]
   const raw = scores.map((s: {
-    id: number;
     value: number;
     contestantId: number;
     judgeId: number;

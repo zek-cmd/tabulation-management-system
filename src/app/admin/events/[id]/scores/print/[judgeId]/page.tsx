@@ -52,7 +52,7 @@ export default function PrintRawScoresPage({ params, searchParams }: { params: P
   }, [id, judgeId, realtimeVersion]);
 
   return (
-    <div className="min-h-screen p-8 flex flex-col items-center">
+    <div className="print-sheet min-h-screen p-8 bg-white text-black [&_*]:border-neutral-300 flex flex-col items-center">
       <PrintHeader event={event} />
       <RawScoresTable judgeId={parseInt(judgeId, 10)} eventId={parseInt(id)} tableClassName="min-w-full text-xs border-separate" phase={phase} />
       {judge && <PrintFooter judgeName={judge.name} judgeNumber={judge.number} />}

@@ -134,10 +134,20 @@ export function CategoryRankTable({ contestants, eventSettings }: CategoryRankTa
             <tbody>
               {processed.map((c) => {
                 let rowClass = "";
+                let medalClass = "";
                 const rank = finalRankMap[c.contestantId];
-                if (rank === 1) rowClass = "bg-yellow-100 font-bold";
-                else if (rank === 2) rowClass = "bg-gray-200 font-semibold";
-                else if (rank === 3) rowClass = "bg-orange-100 font-semibold";
+                // A coloured edge plus coloured rank text marks the top 3 without
+                // painting the whole row, so it reads on light and dark sheets.
+                if (rank === 1) {
+                  rowClass = "font-bold";
+                  medalClass = "rank-medal-1 rank-medal-text-1";
+                } else if (rank === 2) {
+                  rowClass = "font-semibold";
+                  medalClass = "rank-medal-2 rank-medal-text-2";
+                } else if (rank === 3) {
+                  rowClass = "font-semibold";
+                  medalClass = "rank-medal-3 rank-medal-text-3";
+                }
                 return (
                   <tr key={c.contestantId} className={rowClass}>
                     <td className="border px-2 py-1 text-center">
@@ -159,7 +169,7 @@ export function CategoryRankTable({ contestants, eventSettings }: CategoryRankTa
                     </React.Fragment>
                   ))}
                   <td className="border px-2 py-1 text-center font-semibold">{totalRanks.find(t => t.contestantId === c.contestantId)?.total}</td>
-                  <td className="border px-2 py-1 text-center font-bold">{getOrdinalRank(finalRankMap[c.contestantId])}</td>
+                  <td className={`border px-2 py-1 text-center font-bold ${medalClass}`}>{getOrdinalRank(finalRankMap[c.contestantId])}</td>
                 </tr>
                 );
               })}

@@ -316,13 +316,13 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
     const isAutoQualified = contestant.rank <= event.finalistsCount && !isTied;
 
     if (isAutoQualified) {
-      return { status: 'auto', label: 'Auto Qualified', color: 'text-green-600 bg-green-50' };
+      return { status: 'auto', label: 'Auto Qualified', color: 'text-green-600 bg-green-50 dark:text-green-400 dark:bg-green-400/15' };
     } else if (isTied && isSelected) {
-      return { status: 'manual', label: 'Manually Selected', color: 'text-blue-600 bg-blue-50' };
+      return { status: 'manual', label: 'Manually Selected', color: 'text-blue-600 bg-blue-50 dark:text-blue-400 dark:bg-blue-400/15' };
     } else if (isTied) {
-      return { status: 'available', label: 'Available for Selection', color: 'text-yellow-600 bg-yellow-50' };
+      return { status: 'available', label: 'Available for Selection', color: 'text-yellow-600 bg-yellow-50 dark:text-yellow-400 dark:bg-yellow-400/15' };
     } else {
-      return { status: 'eliminated', label: 'Eliminated', color: 'text-gray-500 bg-gray-50' };
+      return { status: 'eliminated', label: 'Eliminated', color: 'text-gray-500 bg-gray-50 dark:text-muted-foreground dark:bg-muted/40' };
     }
   };
 
@@ -430,19 +430,19 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
                       return (
                         <div 
                           key={contestant.contestant.id} 
-                          className={`flex items-center justify-between p-2 border rounded cursor-pointer transition-all hover:bg-gray-50 ${
-                            isSelected ? 'ring-2 ring-blue-500 bg-blue-50' : 'bg-white'
+                          className={`flex items-center justify-between p-2 border rounded cursor-pointer transition-all hover:bg-muted/60 ${
+                            isSelected ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-400/15' : 'bg-card'
                           } ${!isTied && status.status !== 'auto' ? 'opacity-60' : ''}`}
                           onClick={() => handleFinalistToggle(contestant.contestant.id)}
                         >
                           <div className="flex items-center gap-3 flex-1">
                             <div className="flex items-center gap-2">
-                              <div className="text-lg font-bold text-gray-900 min-w-[3rem]">#{contestant.contestant.number}</div>
-                              <div className="text-sm text-gray-500">R{contestant.rank}</div>
+                              <div className="text-lg font-bold text-foreground min-w-[3rem]">#{contestant.contestant.number}</div>
+                              <div className="text-sm text-muted-foreground">R{contestant.rank}</div>
                             </div>
                             <div className="flex-1">
                               <div className="font-medium text-sm">{contestant.contestant.name}</div>
-                              <div className="text-xs text-gray-600">
+                              <div className="text-xs text-muted-foreground">
                                 Avg: {contestant.averageScore.toFixed(2)} | Total: {contestant.totalScore.toFixed(1)}
                               </div>
                             </div>
@@ -474,15 +474,15 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
               return (
                 <div 
                   key={contestant.contestant.id} 
-                  className={`flex items-center justify-between p-2 border rounded cursor-pointer transition-all hover:bg-gray-50 ${
-                    isSelected ? 'ring-2 ring-blue-500 bg-blue-50' : 'bg-white'
+                  className={`flex items-center justify-between p-2 border rounded cursor-pointer transition-all hover:bg-muted/60 ${
+                    isSelected ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-400/15' : 'bg-card'
                   } ${!isTied && status.status !== 'auto' ? 'opacity-60' : ''}`}
                   onClick={() => handleFinalistToggle(contestant.contestant.id)}
                 >
                   <div className="flex items-center gap-3 flex-1">
                     <div className="flex items-center gap-2">
-                      <div className="text-lg font-bold text-gray-900 min-w-[3rem]">#{contestant.contestant.number}</div>
-                      <div className="text-sm text-gray-500">R{contestant.rank}</div>
+                      <div className="text-lg font-bold text-foreground min-w-[3rem]">#{contestant.contestant.number}</div>
+                      <div className="text-sm text-muted-foreground">R{contestant.rank}</div>
                     </div>
                     <div className="flex-1">
                       <div className="font-medium text-sm">{contestant.contestant.name}</div>

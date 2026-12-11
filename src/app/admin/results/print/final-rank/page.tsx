@@ -37,7 +37,7 @@ export default function PrintFinalRankPage() {
   }
 
   return (
-    <div className="min-h-screen p-8 print:bg-white print:text-black flex flex-col items-center">
+    <div className="print-sheet min-h-screen p-8 bg-white text-black [&_*]:border-neutral-300 flex flex-col items-center">
       <PrintHeader event={isEventType(data.event) ? data.event : null} />
       <div className="w-full max-w-5xl">
         <h1 className="text-2xl font-bold mb-4 text-center">Final Rank</h1>

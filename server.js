@@ -177,6 +177,10 @@ app.prepare().then(() => {
 
   io.on('connection', (socket) => {
     log('Socket connected:', socket.id, 'Transport:', socket.conn.transport.name);
+
+    // Hand this screen the current list straight away, so the admin's chat
+    // shows the right online dots even before any judge connects or leaves.
+    socket.emit('judges-status', Array.from(activeJudges.keys()));
     
     // Expect judge to send their ID on connect
     // The client sends the id as text (it comes from the page URL), while the
@@ -394,6 +398,31 @@ app.prepare().then(() => {
         const removedId = removedIdParam ? parseInt(removedIdParam) : null;
         log(`Emitting list change from HTTP: type=${dataType}, eventId=${eventId}, removedId=${removedId}`);
         io.emit('list-changed', { type: dataType, eventId, removedId });
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true }));
+      } else {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: 'Invalid parameters' }));
+      }
+    }
+
+    // A chat message was written: tell the open chat windows, so the badge and
+    // the conversation fill in without a page refresh.
+    if (req.url?.startsWith('/api/emit-chat/') || req.url?.startsWith('/tabulation/api/emit-chat/')) {
+      const cleanUrl = req.url.split('?')[0];
+      const urlParts = cleanUrl.split('/');
+      const isBasePath = cleanUrl.startsWith('/tabulation/');
+      const judgeId = urlParts[isBasePath ? 4 : 3];
+      const query = req.url.split('?')[1] || '';
+      const rawRole = new URLSearchParams(query).get('role');
+      const role = rawRole === 'ADMIN' ? 'ADMIN' : 'JUDGE';
+      // A deleted conversation empties both windows instead of growing a badge.
+      const cleared = rawRole === 'CLEARED';
+
+      if (judgeId) {
+        log(`${cleared ? 'Chat cleared' : `Emitting ${role} chat message`} for judge ${judgeId}`);
+        // Every admin screen hears it; the judge's phone hears it in the event room.
+        io.emit(cleared ? 'chat-cleared' : 'chat-message', { judgeId: Number(judgeId), role });
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true }));
       } else {

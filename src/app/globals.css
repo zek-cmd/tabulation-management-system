@@ -124,20 +124,92 @@
   }
 }
 
+/* Printable sheets keep the light "paper" look even when dark mode is on,
+   because they are meant to be read on screen as a print preview. */
+.print-sheet {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --border: oklch(0.922 0 0);
+  color-scheme: light;
+  /* A panel that looks like paper has to carry its own ink colour. Without
+     this, the text inside inherited dark mode's near-white and vanished on
+     the white background. */
+  color: oklch(0.145 0 0);
+  background-color: oklch(1 0 0);
+}
+
+/* Score sheets inside the admin modals follow the app theme: a dark dashboard
+   gets a dark sheet with light ink, a light one keeps the white paper look.
+   The printable pages below use .print-sheet instead and stay light. */
+.sheet-surface {
+  background-color: var(--card);
+  color: var(--card-foreground);
+}
+
+/* Rank medals. A full colour band made the text unreadable once the sheet went
+   dark, so 1st to 3rd are marked with a coloured edge and coloured rank text
+   instead - readable on both the white and the dark sheet. */
+.rank-medal-1 {
+  border-left-width: 4px;
+  border-left-color: #eab308;
+}
+.rank-medal-2 {
+  border-left-width: 4px;
+  border-left-color: #9ca3af;
+}
+.rank-medal-3 {
+  border-left-width: 4px;
+  border-left-color: #b45309;
+}
+.rank-medal-text-1 {
+  color: #a16207;
+  font-weight: 700;
+}
+.rank-medal-text-2 {
+  color: #4b5563;
+  font-weight: 700;
+}
+.rank-medal-text-3 {
+  color: #b45309;
+  font-weight: 700;
+}
+.dark .rank-medal-text-1 {
+  color: #facc15;
+}
+.dark .rank-medal-text-2 {
+  color: #d1d5db;
+}
+.dark .rank-medal-text-3 {
+  color: #fb923c;
+}
+
+/* A printable page is always paper, so the medal text keeps its light colour
+   even while dark mode is on. Declared after the dark rules so it wins. */
+.print-sheet .rank-medal-text-1 {
+  color: #a16207;
+}
+.print-sheet .rank-medal-text-2 {
+  color: #4b5563;
+}
+.print-sheet .rank-medal-text-3 {
+  color: #b45309;
+}
+
 /* Print-specific highlight for winner rows */
 @media print {
-  .bg-yellow-100 {
-    background-color: #fef9c3 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-  .bg-gray-200 {
-    background-color: #e5e7eb !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-  .bg-orange-100 {
-    background-color: #ffedd5 !important;
+  .rank-medal-1,
+  .rank-medal-2,
+  .rank-medal-3 {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }

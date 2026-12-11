@@ -276,10 +276,19 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
           <tbody>
             {rankingData!.map((row, idx) => {
               let rowClass = "";
-              // Highlight top 3
-              if (row.finalRank === 1) rowClass = "bg-yellow-100 font-bold";
-              else if (row.finalRank === 2) rowClass = "bg-gray-200 font-semibold";
-              else if (row.finalRank === 3) rowClass = "bg-orange-100 font-semibold";
+              let medalClass = "";
+              // Highlight top 3 with a coloured edge and rank colour, which stays
+              // readable when the sheet is shown on a dark dashboard.
+              if (row.finalRank === 1) {
+                rowClass = "font-bold";
+                medalClass = "rank-medal-1 rank-medal-text-1";
+              } else if (row.finalRank === 2) {
+                rowClass = "font-semibold";
+                medalClass = "rank-medal-2 rank-medal-text-2";
+              } else if (row.finalRank === 3) {
+                rowClass = "font-semibold";
+                medalClass = "rank-medal-3 rank-medal-text-3";
+              }
               return (
                 <tr key={row.contestant.id} className={rowClass}>
                   <td className="border px-2 py-1 text-center">{row.contestant.number || idx + 1}</td>
@@ -333,7 +342,7 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
                       </div>
                     )}
                   </td>
-                  <td className="border px-2 py-1 text-center font-bold">{getOrdinalRank(row.finalRank!)}</td>
+                  <td className={`border px-2 py-1 text-center font-bold ${medalClass}`}>{getOrdinalRank(row.finalRank!)}</td>
                 </tr>
               );
             })}

@@ -59,23 +59,42 @@ export async function GET(req: Request) {
   }
 
   // Get all scores for these sub-criterias
+  // Only the columns the sheet prints are fetched. Including whole contestant
+  // and judge rows repeated the same names on every single score.
   const scores = await prisma.score.findMany({
     where: { eventId: event.id, criteriaId: { in: subCriteriaIds }, phase: phaseParam },
-    include: { contestant: true, judge: true },
+    select: {
+      contestantId: true,
+      judgeId: true,
+      value: true,
+      contestant: { select: { name: true, number: true, sex: true, grade: true } },
+      judge: { select: { name: true } },
+    },
   });
 
   // Group and sum scores by contestant and judge
   const grouped: Record<number, { contestantId: number; contestantName: string; contestantNumber: number; contestantSex: string; contestantGrade: string; scores: { judgeId: number; judgeName: string; value: number }[] }> = {};
   const sumMap: Record<number, Record<number, number>> = {};
   const judgeNames: Record<number, string> = {};
+  // Remember each contestant once while summing, instead of scanning the whole
+  // score list again for every contestant at the end.
+  const contestantById: Record<number, { name: string; number: number; sex: string; grade: string }> = {};
   for (const s of scores) {
     if (!sumMap[s.contestantId]) sumMap[s.contestantId] = {};
     if (!sumMap[s.contestantId][s.judgeId]) sumMap[s.contestantId][s.judgeId] = 0;
     sumMap[s.contestantId][s.judgeId] += s.value;
     judgeNames[s.judgeId] = s.judge.name;
+    if (!contestantById[s.contestantId]) {
+      contestantById[s.contestantId] = {
+        name: s.contestant?.name || "",
+        number: s.contestant?.number || 0,
+        sex: s.contestant?.sex || "",
+        grade: s.contestant?.grade || "",
+      };
+    }
   }
   for (const contestantId in sumMap) {
-    const contestant = scores.find(s => s.contestantId === Number(contestantId))?.contestant;
+    const contestant = contestantById[Number(contestantId)];
     const contestantName = contestant?.name || "";
     const contestantNumber = contestant?.number || 0;
     const contestantSex = contestant?.sex || "";

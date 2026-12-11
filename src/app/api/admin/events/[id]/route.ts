@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+// One connection pool for the whole app, not one per route.
+import { prisma } from "@/lib/prisma";
 import { notifyJudgeViews, notifyListChanged } from "@/lib/realtimeNotify";
 
 import { normalizeGenderOrder } from "@/lib/gender";
 import { normalizePhasesInput, resolveCurrentPhase, storedPhases } from "@/lib/phases";
-
-const prisma = new PrismaClient();
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

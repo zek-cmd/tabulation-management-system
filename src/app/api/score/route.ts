@@ -11,12 +11,15 @@ export async function GET(req: NextRequest) {
   if (!judgeId || !eventId) {
     return NextResponse.json({ error: "Missing judgeId or eventId" }, { status: 400 });
   }
+  // The sheet only needs these three columns to fill its boxes. Sending whole
+  // score rows made every reload and every live refresh carry needless data.
   const scores = await prisma.score.findMany({
     where: { 
       judgeId: Number(judgeId), 
       eventId: Number(eventId),
       phase: phase
     },
+    select: { contestantId: true, criteriaId: true, value: true },
   });
   return NextResponse.json(scores);
 }

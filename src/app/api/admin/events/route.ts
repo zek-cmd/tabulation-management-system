@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+// One connection pool for the whole app. Each extra client opened its own
+// pool, which the server log showed as repeated "Starting a mysql pool" lines.
+import { prisma } from "@/lib/prisma";
 import { notifyListChanged } from "@/lib/realtimeNotify";
 
 import { normalizeGenderOrder } from "@/lib/gender";
 import { normalizePhasesInput, resolveCurrentPhase } from "@/lib/phases";
 
-const prisma = new PrismaClient();
 
 export async function POST(req: NextRequest) {
   const { name, date, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, eventType } = await req.json();

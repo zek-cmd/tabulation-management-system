@@ -25,6 +25,8 @@ import { ScoresTab } from "@/components/ScoresTab";
 import { ResultsTab } from "@/components/ResultsTab";
 import { SpecialAwardsTab } from "@/components/SpecialAwardsTab";
 import { PenaltyTab } from "@/components/PenaltyTab";
+import { AdminChatFab } from "@/components/ChatPanel";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   Trophy,
   Users,
@@ -405,7 +407,8 @@ export default function EventDetailsPage() {
                   </div>
                 </div>
               </div>
-              <div className="flex items-center">
+              <div className="flex items-center gap-2">
+                <ThemeToggle />
                 {isMultiPhase(event) && (
                   <div className="flex flex-col items-end gap-1">
                     <div className="flex items-center gap-2">
@@ -549,13 +552,13 @@ export default function EventDetailsPage() {
                 className="w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col"
                 style={{ width: "90vw", maxWidth: "90vw" }}
               >
-                <DialogHeader className="flex-shrink-0 sticky top-0 bg-background border-b pb-4">
+                <DialogHeader className="flex-shrink-0 sticky top-0 border-b pb-4">
                   <DialogTitle className="text-lg">
                     Raw Scores for Judge {selectedJudge?.number} - {selectedJudge?.name} ({phaseRoundLabel(phaseOptions(event), selectedPhase)})
                   </DialogTitle>
                 </DialogHeader>
                 {selectedJudge && (
-                  <div className="flex-1 overflow-y-auto py-4 space-y-4">
+                  <div className="sheet-surface flex-1 overflow-y-auto rounded-md border p-2 space-y-4">
                     <RawScoresTable judgeId={selectedJudge.id} eventId={parseInt(Array.isArray(id) ? id[0] : id!)} phase={selectedPhase} />
                     <div className="border-t pt-3">
                       <SubmittedScoresUnlock
@@ -571,7 +574,8 @@ export default function EventDetailsPage() {
               </DialogContent>
             </Dialog>
 
-            <Toaster />
+            <Toaster position="bottom-center" />
+            <AdminChatFab eventId={Array.isArray(id) ? id[0] : typeof id === "string" ? id : null} />
           </CardContent>
         </Card>
       </div>

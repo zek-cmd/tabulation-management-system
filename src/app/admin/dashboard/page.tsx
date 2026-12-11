@@ -12,6 +12,8 @@ import { getApiUrl } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key, Download, Upload } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { AdminChatFab } from "@/components/ChatPanel";
 import { GenderOrderSelect } from "@/components/GenderOrderSelect";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PhaseEditor } from "@/components/PhaseEditor";
@@ -627,6 +629,7 @@ export default function AdminDashboard() {
                 <Gauge className="w-5 h-5" /> Dashboard
               </CardTitle>
               <div className="flex gap-2">
+                <ThemeToggle />
                 <Sheet>
                   <SheetTrigger asChild>
                     <Button variant="outline">
@@ -1129,8 +1132,8 @@ export default function AdminDashboard() {
                       key={event.id}
                       className={`transition-all border shadow-sm p-2 cursor-pointer
                         ${event.status && event.status.toLowerCase() === 'active'
-                          ? 'border-green-400 bg-green-50/60'
-                          : 'border-muted-foreground/30 bg-muted/50 opacity-70 hover:opacity-100'}
+                          ? 'border-green-500/60 bg-card ring-1 ring-green-500/20 shadow-md'
+                          : 'border-muted-foreground/30 bg-muted/40 opacity-70 hover:opacity-100'}
                       `}
                       onClick={() => {
                         // Don't navigate if any dialogs are open
@@ -1142,10 +1145,10 @@ export default function AdminDashboard() {
                       <CardHeader className="p-1 pb-0 relative">
                         <div className="flex items-center gap-1">
                           <CardTitle className={`flex items-center gap-1 text-sm font-semibold
-                            ${event.status && event.status.toLowerCase() === 'active' ? 'text-green-700' : 'text-muted-foreground'}
+                            ${event.status && event.status.toLowerCase() === 'active' ? 'text-green-700 dark:text-green-400' : 'text-muted-foreground'}
                           `}>
                             {event.status && event.status.toLowerCase() === 'active' ? (
-                              <Trophy className="w-4 h-4 text-green-600" />
+                              <Trophy className="w-4 h-4 text-green-600 dark:text-green-400" />
                             ) : (
                               <Trophy className="w-4 h-4 text-muted-foreground" />
                             )}
@@ -1159,7 +1162,7 @@ export default function AdminDashboard() {
                         </div>
                         <div className="mt-0.5">
                           <span
-                            className={`inline-flex items-center gap-1 text-xs font-semibold ${event.status && event.status.toUpperCase() === "ACTIVE" ? "text-green-700" : "text-muted-foreground"}`}
+                            className={`inline-flex items-center gap-1 text-xs font-semibold ${event.status && event.status.toUpperCase() === "ACTIVE" ? "text-green-700 dark:text-green-400" : "text-muted-foreground"}`}
                           >
                             <span
                               className={`inline-block w-1.5 h-1.5 rounded-full ${event.status && event.status.toUpperCase() === "ACTIVE" ? "bg-green-500" : "bg-gray-400"}`}
@@ -1205,7 +1208,7 @@ export default function AdminDashboard() {
                               }}
                               onClick={(e) => e.stopPropagation()}
                             />
-                            <span className={`text-xs font-medium ml-2 ${event.status && event.status.toUpperCase() === "ACTIVE" ? "text-green-700" : "text-muted-foreground"}`}>
+                            <span className={`text-xs font-medium ml-2 ${event.status && event.status.toUpperCase() === "ACTIVE" ? "text-green-700 dark:text-green-400" : "text-muted-foreground"}`}>
                               {event.status && event.status.toUpperCase() === "ACTIVE" ? "Active" : "Inactive"}
                             </span>
                           </div>
@@ -1455,7 +1458,10 @@ export default function AdminDashboard() {
           </CardContent>
         </Card>
       </div>
-      <Toaster />
+      {/* Any judge can reach the admin from here; the badge counts their unread replies. */}
+      <AdminChatFab />
+      {/* Bottom centre, so the toasts never sit on top of the chat button. */}
+      <Toaster position="bottom-center" />
     </div>
   );
 }

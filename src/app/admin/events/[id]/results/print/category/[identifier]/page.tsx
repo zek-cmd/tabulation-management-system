@@ -53,7 +53,7 @@ export default async function PrintCategoryResultsPage({ params, searchParams }:
   } : null;
 
   return (
-    <div className="min-h-screen p-8 print:bg-white print:text-black flex flex-col items-center">
+    <div className="print-sheet min-h-screen p-8 bg-white text-black [&_*]:border-neutral-300 flex flex-col items-center">
       <PrintAutoRefresh eventId={eventId} />
       <PrintHeader event={data.event || null} />
       <div className="w-full max-w-5xl">

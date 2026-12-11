@@ -102,6 +102,7 @@ model Judge {
   lockedFinal Boolean @default(false)
   lockedPhases Json?
   scoreSubmissions ScoreSubmission[]
+  chatThread       ChatThread?
 
   @@map("judge")
 }
@@ -168,6 +169,39 @@ model ScoreSubmission {
   // the admin's reset buttons do.
   @@index([eventId, judgeId, phase])
   @@map("score_submission")
+}
+
+// One conversation between a judge and the admin. There is exactly one per
+// judge (a judge can only talk to the admin), so the judge's own id identifies it.
+model ChatThread {
+  id            Int      @id @default(autoincrement())
+  judge         Judge    @relation(fields: [judgeId], references: [id], onDelete: Cascade)
+  judgeId       Int      @unique
+  eventId       Int?     // the event the judge was viewing when the conversation started
+  // Read flags, so a badge can count what the other side has not opened yet.
+  judgeUnread   Int      @default(0)
+  adminUnread   Int      @default(0)
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  messages      ChatMessage[]
+
+  @@index([lastMessageAt])
+  @@map("chat_thread")
+}
+
+// One chat bubble. authorRole is "JUDGE" or "ADMIN"; authorName is copied so the
+// history still reads correctly if the judge is later renamed or removed.
+model ChatMessage {
+  id          Int        @id @default(autoincrement())
+  thread      ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  threadId    Int
+  authorRole  String
+  authorName  String
+  body        String     @db.Text
+  createdAt   DateTime   @default(now())
+
+  @@index([threadId, createdAt])
+  @@map("chat_message")
 }
 
 model Admin {
