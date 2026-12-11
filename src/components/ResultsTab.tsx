@@ -201,7 +201,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                           </Button>
                         </DialogTrigger>
                         {!!categoryDialogs[cat.identifier] && (
-                          <DialogContent className="w-full max-w-none sm:max-w-4xl flex flex-col">
+                          <DialogContent className="w-[90vw] max-w-[90vw] flex flex-col" style={{ maxHeight: "92vh" }}>
                             <DialogHeader className="flex-shrink-0 sticky top-0 border-b pb-4">
                               <div className="flex items-center gap-2">
                                 <Icon className={`w-5 h-5 ${iconInfo.color}`} />
@@ -273,7 +273,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                     </DialogTrigger>
                     <DialogContent
                       className="w-full flex flex-col"
-                      style={{ width: "90vw", maxWidth: "90vw" }}
+                      style={{ width: "90vw", maxWidth: "90vw", maxHeight: "92vh" }}
                     >
                       <DialogHeader className="flex-shrink-0 sticky top-0 border-b pb-4">
                         <div className="flex items-center gap-2">
@@ -335,7 +335,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                     </DialogTrigger>
                     <DialogContent
                       className="w-full flex flex-col"
-                      style={{ width: "90vw", maxWidth: "90vw" }}
+                      style={{ width: "90vw", maxWidth: "90vw", maxHeight: "92vh" }}
                     >
                       <DialogHeader className="flex-shrink-0 sticky top-0 border-b pb-4">
                         <div className="flex items-center gap-2">
@@ -367,7 +367,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                     </DialogTrigger>
                     <DialogContent
                       className="w-full flex flex-col"
-                      style={{ width: "90vw", maxWidth: "90vw" }}
+                      style={{ width: "90vw", maxWidth: "90vw", maxHeight: "92vh" }}
                     >
                       <DialogHeader className="flex-shrink-0 sticky top-0 border-b pb-4">
                         <div className="flex items-center gap-2">

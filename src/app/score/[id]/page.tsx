@@ -94,6 +94,17 @@ export default function JudgeScorePage() {
   // The scores the server last had, per contestant. When they disappear from the
   // server the admin cleared that row - noticed even without the live message.
   const savedKeysRef = useRef<Record<number, Set<string>>>({});
+  // Which contestants were locked when the sheet last read the server. A lock that
+  // disappears means the admin unlocked that row - noticed from the data itself,
+  // so the notice still appears if the live message arrives while this screen is
+  // reconnecting.
+  const lockedAgoRef = useRef<Set<number> | null>(null);
+  // The reload effect runs when a live change arrives, so it must never re-run
+  // just because a new list object was set. These refs keep the latest values.
+  const resetIdsRef = useRef<Set<number>>(new Set());
+  resetIdsRef.current = resetIds;
+  const contestantsRef = useRef(contestants);
+  contestantsRef.current = contestants;
   // True once the judge has submitted every visible contestant, which locks the whole screen
   const [allSubmitted, setAllSubmitted] = useState(false);
   // The overlay hides itself after a few seconds; its ring animation is set to the same length.
@@ -400,14 +411,16 @@ export default function JudgeScorePage() {
       if (judgeId && Number(judgeId) !== Number(data.judgeId)) return;
       if (event?.id && Number(data.eventId) !== Number(event.id)) return;
 
-      const unlockedContestant = contestants.find(c => c.id === Number(data.contestantId));
-      const numberLabel = unlockedContestant ? `#${unlockedContestant.number}` : "";
-      toast.info(
-        numberLabel
-          ? `Admin has unlocked contestant ${numberLabel} for editing`
-          : "Admin has unlocked a contestant for editing",
-        { position: "bottom-center" }
-      );
+      // Only ask the sheet to re-read its locks. The notice itself is raised by
+      // the reload above, so the judge never sees the same message twice.
+      // This row is forgotten as locked, so the reload sees it open and speaks up
+      // even if another message already refreshed the sheet a moment earlier.
+      if (lockedAgoRef.current) {
+        const next = new Set(lockedAgoRef.current);
+        next.delete(Number(data.contestantId));
+        lockedAgoRef.current = next;
+      }
+      setDataVersion(v => v + 1);
     };
 
     // The admin cleared every score for this judge in this phase: empty all boxes,
@@ -580,6 +593,34 @@ export default function JudgeScorePage() {
           setSubmittedIds(new Set(submittedOnServer));
         }
       }
+
+      // A row that was locked a moment ago and is open now was unlocked by the
+      // admin. Contestants the admin clearly reset are skipped, since those rows
+      // come with their own "scores cleared" notice.
+      const lockedAgo = lockedAgoRef.current;
+      if (lockedAgo) {
+        const reopened = Array.from(lockedAgo).filter(
+          id => !submittedOnServer.has(id) && !resetIdsRef.current.has(id)
+        );
+        if (reopened.length) {
+          const numbers = reopened.map(
+            id => contestantsRef.current.find(c => c.id === id)?.number
+          );
+          const labels = numbers
+            .filter((n): n is number => typeof n === "number")
+            .map(n => `#${n}`);
+          if (labels.length === reopened.length) {
+            toast.info(`Admin has unlocked contestant ${labels.join(', ')} for editing`, {
+              position: "bottom-center",
+            });
+          } else {
+            toast.info("Admin has unlocked a contestant for editing", {
+              position: "bottom-center",
+            });
+          }
+        }
+      }
+      lockedAgoRef.current = submittedOnServer;
 
       const res = await fetch(getApiUrl(`/api/score?judgeId=${judgeId}&eventId=${event.id}&phase=${event.currentPhase}`));
       if (!res.ok) return;
@@ -1061,13 +1102,13 @@ export default function JudgeScorePage() {
         </AlertDialogContent>
       </AlertDialog>
       <Card className="w-[90vw] max-w-[90vw] mx-auto p-2 sm:p-4 flex flex-col gap-1 shadow-xl overflow-x-auto h-[95vh]">
-        <div className="flex flex-row items-start justify-between w-full">
-          <div className="flex-1 text-left text-base text-muted-foreground font-medium">
+        <div className="flex flex-col gap-2 w-full sm:flex-row sm:items-start sm:justify-between">
+          <div className="order-2 sm:order-1 flex-1 text-left text-sm sm:text-base text-muted-foreground font-medium">
             Judge: <span className="text-primary font-semibold">{judge?.name}</span>
           </div>
-          <div className="flex-2 flex justify-center">
+          <div className="order-1 sm:order-2 flex-1 flex justify-center">
             <div className="text-center">
-              <h1 className="text-2xl sm:text-3xl font-bold text-primary mb-2">
+              <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-primary mb-1 sm:mb-2 leading-tight">
                 {event.name}
               </h1>
               <div className="text-sm text-muted-foreground">
@@ -1075,7 +1116,7 @@ export default function JudgeScorePage() {
               </div>
             </div>
           </div>
-          <div className="flex-1 flex justify-end items-center gap-2">
+          <div className="order-3 flex-1 flex justify-end items-center gap-2">
             {/* Connection Status Indicator */}
             <div className="flex items-center gap-1 text-xs">
               <div 
@@ -1090,7 +1131,7 @@ export default function JudgeScorePage() {
                   'Disconnected'
                 }
               />
-              <span className={`${
+              <span className={`hidden sm:inline ${
                 connectionStatus === 'connected' ? 'text-green-600' : 
                 connectionStatus === 'connecting' ? 'text-yellow-600' : 
                 'text-red-600'
@@ -1103,7 +1144,7 @@ export default function JudgeScorePage() {
             <Button variant="outline" size="icon" onClick={toggleTheme}>
               {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </Button>
-            <Button variant="outline" onClick={handleLogout}>Logout</Button>
+            <Button variant="outline" size="sm" className="sm:h-9 sm:px-4" onClick={handleLogout}>Logout</Button>
           </div>
         </div>
         {allSubmitted && (

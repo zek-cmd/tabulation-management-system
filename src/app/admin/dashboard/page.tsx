@@ -623,12 +623,12 @@ export default function AdminDashboard() {
       {/* Main Content */}
       <div className="w-[90vw] max-w-[90vw] h-full flex flex-col">
         <Card className="h-full min-h-0 flex flex-col">
-          <CardHeader className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-10 border-b flex-shrink-0 flex justify-between items-center gap-0">
-            <div className="flex items-center justify-between w-full">
-              <CardTitle className="flex items-center gap-2">
-                <Gauge className="w-5 h-5" /> Dashboard
+          <CardHeader className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-10 border-b flex-shrink-0 flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-center sm:gap-0 px-3 sm:px-6">
+            <div className="flex items-center justify-between gap-2 w-full">
+              <CardTitle className="flex items-center gap-2 text-lg sm:text-xl">
+                <Gauge className="w-5 h-5 shrink-0" /> Dashboard
               </CardTitle>
-              <div className="flex gap-2">
+              <div className="flex gap-1.5 sm:gap-2 shrink-0">
                 <ThemeToggle />
                 <Sheet>
                   <SheetTrigger asChild>

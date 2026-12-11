@@ -377,18 +377,18 @@ export default function EventDetailsPage() {
       {/* Main Content */}
       <div className="w-[90vw] max-w-[90vw] h-full flex flex-col">
         <Card className="h-full min-h-0 flex flex-col overflow-hidden gap-2">
-          <CardHeader className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-10 border-b flex-shrink-0 gap-0">
-            <div className="flex justify-between items-start gap-2">
-              <div className="flex gap-2">
+          <CardHeader className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-10 border-b flex-shrink-0 gap-0 px-3 sm:px-6">
+            <div className="flex flex-wrap justify-between items-start gap-2">
+              <div className="flex gap-2 min-w-0">
                 <Link href="/admin/dashboard">
                   <Button variant="outline" size="sm">
                     <ArrowLeft className="w-4 h-4" />
                   </Button>
                 </Link>
-                <div className="flex items-center gap-2">
-                  <Trophy className="w-6 h-6 flex-shrink-0" />
-                  <div className="flex flex-col gap-1">
-                    <CardTitle className="text-left">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Trophy className="w-5 h-5 sm:w-6 sm:h-6 flex-shrink-0" />
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <CardTitle className="text-left text-base sm:text-xl leading-tight break-words">
                       {event.name}
                     </CardTitle>
                     <div className="text-sm text-muted-foreground hidden md:block">
@@ -407,11 +407,11 @@ export default function EventDetailsPage() {
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <ThemeToggle />
                 {isMultiPhase(event) && (
                   <div className="flex flex-col items-end gap-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
                       <span className="text-sm font-medium hidden md:inline">Contest Phase:</span>
                       <Select 
                         value={event.currentPhase} 
@@ -424,7 +424,7 @@ export default function EventDetailsPage() {
                           handlePhaseChange(value);
                         }}
                       >
-                        <SelectTrigger className="w-32">
+                        <SelectTrigger className="w-28 sm:w-32">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -446,20 +446,20 @@ export default function EventDetailsPage() {
               </div>
             </div>
           </CardHeader>
-          <CardContent className="flex-1 flex flex-col min-h-0">
+          <CardContent className="flex-1 flex flex-col min-h-0 px-2 sm:px-6">
             {/* Tabs for different sections - Sticky */}
             <Tabs defaultValue="contestants" className="w-full flex-1 flex flex-col min-h-0">
             <div className="overflow-x-auto sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-20">
-              <TabsList className="flex w-max min-w-full gap-1 px-1">
-                <TabsTrigger value="contestants" className="flex items-center gap-2">
+              <TabsList className="flex w-max min-w-full gap-1 px-1 h-auto py-1">
+                <TabsTrigger value="contestants" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
                   <Users className="w-4 h-4" />
                   Contestants
                 </TabsTrigger>
-                <TabsTrigger value="judges" className="flex items-center gap-2">
+                <TabsTrigger value="judges" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
                   <UserCheck className="w-4 h-4" />
                   Judges
                 </TabsTrigger>
-                <TabsTrigger value="criteria" className="flex items-center gap-2">
+                <TabsTrigger value="criteria" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
                   <ListChecks className="w-4 h-4" />
                   Criteria
                 </TabsTrigger>
@@ -477,15 +477,15 @@ export default function EventDetailsPage() {
                     <span className="ml-1 text-amber-600">⚠️</span>
                   )}
                 </TabsTrigger>
-                <TabsTrigger value="results" className="flex items-center gap-2">
+                <TabsTrigger value="results" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
                   <Medal className="w-4 h-4" />
                   Results
                 </TabsTrigger>
-                <TabsTrigger value="awards" className="flex items-center gap-2">
+                <TabsTrigger value="awards" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
                   <Trophy className="w-4 h-4" />
                   Special Awards
                 </TabsTrigger>
-                <TabsTrigger value="penalties" className="flex items-center gap-2">
+                <TabsTrigger value="penalties" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
                   <AlertTriangle className="w-4 h-4" />
                   Penalty
                 </TabsTrigger>

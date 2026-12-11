@@ -163,8 +163,8 @@ export default function Home() {
 							{events.map((event) => (
 								<Card
 									key={event.id}
-									className={`transition-all border shadow-sm p-4 cursor-pointer hover:shadow-md w-80
-										${selectedEventId === event.id.toString() ? 'border-green-400 bg-green-50/60' : 'bg-background'}
+									className={`transition-all border shadow-sm p-4 cursor-pointer hover:shadow-md w-full sm:w-80
+										${selectedEventId === event.id.toString() ? 'border-green-400 ring-2 ring-green-400/40' : 'bg-background'}
 									`}
 									onClick={() => handleEventSelect(event.id.toString())}
 								>
@@ -198,8 +198,8 @@ export default function Home() {
 									{judges.map((judge) => (
 										<Card
 											key={judge.id}
-											className={`transition-all border shadow-sm p-4 cursor-pointer hover:shadow-md w-48
-												${selectedJudge === judge.id.toString() ? 'border-green-400 bg-green-50/60' : 'bg-background'}
+											className={`transition-all border shadow-sm p-4 cursor-pointer hover:shadow-md w-full sm:w-48
+												${selectedJudge === judge.id.toString() ? 'border-green-400 ring-2 ring-green-400/40' : 'bg-background'}
 											`}
 											onClick={() => handleJudgeSelect(judge.id.toString())}
 										>
