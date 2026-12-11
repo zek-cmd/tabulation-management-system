@@ -103,11 +103,9 @@ export function SubmittedScoresUnlock({
         toast.error("Could not unlock that contestant.", { position: "bottom-center" });
         return;
       }
-      // Remove the row right away; the judge screen reopens by itself.
+      // Remove the row right away; the judge screen reopens by itself and tells
+      // the judge which contestant it was, so no extra message is shown here.
       setSubmissions(prev => prev.filter(s => s.contestantId !== submission.contestantId));
-      toast.success(`${contestantLabel(submission)} is open again for ${judgeName}.`, {
-        position: "bottom-center",
-      });
     } finally {
       setBusyId(null);
     }
