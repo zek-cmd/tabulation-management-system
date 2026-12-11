@@ -479,11 +479,13 @@ app.prepare().then(() => {
       const role = rawRole === 'ADMIN' ? 'ADMIN' : 'JUDGE';
       // A deleted conversation empties both windows instead of growing a badge.
       const cleared = rawRole === 'CLEARED';
+      // A delivered/seen update only refreshes the sender's ticks.
+      const statusOnly = rawRole === 'STATUS';
 
       if (judgeId) {
-        log(`${cleared ? 'Chat cleared' : `Emitting ${role} chat message`} for judge ${judgeId}`);
+        log(`${cleared ? 'Chat cleared' : statusOnly ? `Emitting chat status` : `Emitting ${role} chat message`} for judge ${judgeId}`);
         // Every admin screen hears it; the judge's phone hears it in the event room.
-        io.emit(cleared ? 'chat-cleared' : 'chat-message', { judgeId: Number(judgeId), role });
+        io.emit(cleared ? 'chat-cleared' : statusOnly ? 'chat-status' : 'chat-message', { judgeId: Number(judgeId), role: statusOnly ? 'STATUS' : role });
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true }));
       } else {

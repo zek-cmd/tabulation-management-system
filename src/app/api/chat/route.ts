@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { notifyChatMessage, notifyChatCleared } from "@/lib/chatNotify";
+import { notifyChatMessage, notifyChatCleared, notifyChatStatus } from "@/lib/chatNotify";
 
 // One judge's conversation with the admin.
 //
@@ -33,21 +33,47 @@ export async function GET(req: NextRequest) {
   }
 
   // Opening the window counts as reading it, for whichever side asked.
+  // Fetching the conversation at all counts as delivery for the other side's
+  // messages, and opening it (markRead=1) counts as seen. Both updates stamp
+  // only rows that lack the stamp, so a reload never rewrites history, and a
+  // changed count pings the sender so their ticks update live.
   const role = searchParams.get("role") === "ADMIN" ? "ADMIN" : "JUDGE";
+  const otherRole = role === "ADMIN" ? "JUDGE" : "ADMIN";
+  const now = new Date();
+  const delivered = await prisma.chatMessage.updateMany({
+    where: { threadId: thread.id, authorRole: otherRole, deliveredAt: null },
+    data: { deliveredAt: now },
+  });
+  let seenCount = 0;
   if (searchParams.get("markRead") === "1") {
+    seenCount = (await prisma.chatMessage.updateMany({
+      where: { threadId: thread.id, authorRole: otherRole, seenAt: null },
+      data: { seenAt: now },
+    })).count;
     await prisma.chatThread.update({
       where: { id: thread.id },
       data: role === "ADMIN" ? { adminUnread: 0 } : { judgeUnread: 0 },
     });
   }
+  if (delivered.count > 0 || seenCount > 0) {
+    await notifyChatStatus(req, judgeId);
+  }
+
+  // Re-read after stamping, so this very response already carries the ticks.
+  const freshMessages =
+    delivered.count > 0 || seenCount > 0
+      ? await prisma.chatMessage.findMany({ where: { threadId: thread.id }, orderBy: { id: "asc" } })
+      : thread.messages;
 
   return NextResponse.json({
-    messages: thread.messages.map((m) => ({
+    messages: freshMessages.map((m) => ({
       id: m.id,
       authorRole: m.authorRole,
       authorName: m.authorName,
       body: m.body,
       createdAt: m.createdAt.toISOString(),
+      deliveredAt: m.deliveredAt ? m.deliveredAt.toISOString() : null,
+      seenAt: m.seenAt ? m.seenAt.toISOString() : null,
     })),
     adminUnread: thread.adminUnread,
     judgeUnread: thread.judgeUnread,
@@ -119,6 +145,8 @@ export async function POST(req: NextRequest) {
     authorName: message.authorName,
     body: message.body,
     createdAt: message.createdAt.toISOString(),
+    deliveredAt: message.deliveredAt ? message.deliveredAt.toISOString() : null,
+    seenAt: message.seenAt ? message.seenAt.toISOString() : null,
   });
 }
 
@@ -184,10 +212,25 @@ export async function PATCH(req: NextRequest) {
   const existing = await prisma.chatThread.findUnique({ where: { judgeId }, select: { id: true } });
   if (!existing) return NextResponse.json({ success: true });
 
+  const now = new Date();
+  const otherRole = role === "ADMIN" ? "JUDGE" : "ADMIN";
+  const delivered = await prisma.chatMessage.updateMany({
+    where: { threadId: existing.id, authorRole: otherRole, deliveredAt: null },
+    data: { deliveredAt: now },
+  });
+  const seen = await prisma.chatMessage.updateMany({
+    where: { threadId: existing.id, authorRole: otherRole, seenAt: null },
+    data: { seenAt: now },
+  });
+
   await prisma.chatThread.update({
     where: { id: existing.id },
     data: role === "ADMIN" ? { adminUnread: 0 } : { judgeUnread: 0 },
   });
+
+  if (delivered.count > 0 || seen.count > 0) {
+    await notifyChatStatus(req, judgeId);
+  }
 
   return NextResponse.json({ success: true });
 }

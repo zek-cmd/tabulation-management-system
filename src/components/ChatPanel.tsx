@@ -13,6 +13,7 @@ import {
   Circle,
   Trash2,
   Check,
+  CheckCheck,
 } from "lucide-react";
 
 type ChatMessage = {
@@ -21,6 +22,8 @@ type ChatMessage = {
   authorName: string;
   body: string;
   createdAt: string;
+  deliveredAt?: string | null;
+  seenAt?: string | null;
 };
 
 type ThreadRow = {
@@ -32,6 +35,30 @@ type ThreadRow = {
   unread: number;
   lastMessage: { body: string; authorRole: string; createdAt: string } | null;
 };
+
+/** Messenger-style receipt under my own bubbles: one tick while only sent,
+ * two grey ticks once delivered, two blue ticks once seen. */
+function MessageStatus({ message }: { message: ChatMessage }) {
+  if (message.seenAt) {
+    return (
+      <span className="ml-1 inline-flex items-center gap-0.5 text-sky-300" title="Seen">
+        <CheckCheck className="h-3 w-3" /> Seen
+      </span>
+    );
+  }
+  if (message.deliveredAt) {
+    return (
+      <span className="ml-1 inline-flex items-center gap-0.5 opacity-80" title="Delivered">
+        <CheckCheck className="h-3 w-3" /> Delivered
+      </span>
+    );
+  }
+  return (
+    <span className="ml-1 inline-flex items-center gap-0.5 opacity-70" title="Sent">
+      <Check className="h-3 w-3" /> Sent
+    </span>
+  );
+}
 
 /** "10:42 AM", or the date once the message is a day or more old. */
 function bubbleTime(iso: string) {
@@ -229,12 +256,20 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
       setMessages([]);
       setUnread(0);
     };
+    // The admin delivered or saw my messages: refresh so the ticks change.
+    // This never touches the unread badge.
+    const handleStatus = (data: { judgeId: number }) => {
+      if (!data || Number(data.judgeId) !== id) return;
+      load(open);
+    };
 
     socket.on("chat-message", handle);
     socket.on("chat-cleared", handleCleared);
+    socket.on("chat-status", handleStatus);
     return () => {
       socket.off("chat-message", handle);
       socket.off("chat-cleared", handleCleared);
+      socket.off("chat-status", handleStatus);
       socket.disconnect();
     };
   }, [id, open, load]);
@@ -288,7 +323,7 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
             }}
             className="max-w-[13rem] rounded-2xl border bg-card px-3 py-2 text-left text-xs font-medium leading-snug text-foreground shadow-lg transition hover:bg-muted"
           >
-            Any questions, inquire here
+            Any questions? Inquire here.
           </button>
           <div className="mr-6 h-2 w-2 -translate-y-1 rotate-45 border-b border-r bg-card" />
         </div>
@@ -347,6 +382,7 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
                     <div className="whitespace-pre-wrap break-words">{message.body}</div>
                     <div className={["mt-1 text-[10px]", mine ? "text-primary-foreground/70" : "text-muted-foreground"].join(" ")}>
                       {bubbleTime(message.createdAt)}
+                      {mine && <MessageStatus message={message} />}
                     </div>
                   </div>
                 </div>
@@ -470,6 +506,16 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
     socket.on("chat-message", handle);
     socket.on("chat-cleared", handleCleared);
 
+    // The judge delivered or saw my messages: refresh the open conversation
+    // so the ticks change. This never grows the unread badge.
+    const handleChatStatus = (data: { judgeId: number }) => {
+      if (!data) return;
+      if (open && selected && Number(data.judgeId) === selected.judgeId) {
+        loadConversation(selected.judgeId, true);
+      }
+    };
+    socket.on("chat-status", handleChatStatus);
+
     // Who is connected right now, sent on connect and on every change.
     const handleStatus = (judgeIds: number[]) => {
       setOnlineJudges(Array.isArray(judgeIds) ? judgeIds.map((value) => Number(value)) : []);
@@ -479,6 +525,7 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
     return () => {
       socket.off("chat-message", handle);
       socket.off("chat-cleared", handleCleared);
+      socket.off("chat-status", handleChatStatus);
       socket.off("judges-status", handleStatus);
       socket.disconnect();
     };
@@ -760,7 +807,7 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
                         <div className="whitespace-pre-wrap break-words">{message.body}</div>
                         <div className={["mt-1 text-[10px]", mine ? "text-primary-foreground/70" : "text-muted-foreground"].join(" ")}>
                           {bubbleTime(message.createdAt)}
-                          {mine && <Check className="ml-1 inline h-2.5 w-2.5 align-baseline opacity-70" />}
+                          {mine && <MessageStatus message={message} />}
                         </div>
                       </div>
                     </div>

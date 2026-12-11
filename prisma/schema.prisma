@@ -198,6 +198,10 @@ model ChatMessage {
   authorRole  String
   authorName  String
   body        String     @db.Text
+  // Messenger-style receipts: deliveredAt is stamped when the other side's
+  // screen fetches the conversation, seenAt when they actually open it.
+  deliveredAt DateTime?
+  seenAt      DateTime?
   createdAt   DateTime   @default(now())
 
   @@index([threadId, createdAt])

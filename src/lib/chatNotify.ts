@@ -48,3 +48,17 @@ export async function notifyChatCleared(req: NextRequest | undefined, judgeId: n
     console.error("Failed to announce the cleared chat:", error);
   }
 }
+
+// Tells the sender that the other side delivered or saw their messages, so the
+// ticks under their own bubbles change without a reload. Sent with role=STATUS
+// so it never grows the other side's unread badge.
+export async function notifyChatStatus(req: NextRequest | undefined, judgeId: number | string) {
+  const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "");
+  const url = `${resolveOrigin(req)}${basePath}/api/emit-chat/${judgeId}?role=STATUS`;
+
+  try {
+    await fetch(url);
+  } catch (error) {
+    console.error("Failed to announce the chat status:", error);
+  }
+}
