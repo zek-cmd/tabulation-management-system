@@ -56,6 +56,7 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
   // Destructure eventId from props to avoid ReferenceError
   useEffect(() => {
     setLoading(true);
+    let cancelled = false;
     let apiUrl = getApiUrl("/api/raw-scores");
     let eid = undefined;
     if (typeof eventId !== "undefined") {
@@ -66,7 +67,9 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
       if (urlEventId) eid = Number(urlEventId);
     }
     if (eid) {
-      apiUrl += `?eventId=${eid}`;
+      // Ask for only this judge's scores (the sheet throws other judges'
+      // rows away anyway, so downloading them was pure waste).
+      apiUrl += `?eventId=${eid}&judgeId=${judgeId}`;
       if (phase) {
         apiUrl += `&phase=${phase}`;
       }
@@ -74,12 +77,19 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
     fetch(apiUrl)
       .then((res) => res.json())
       .then((data) => {
+        if (cancelled) return;
         setRaw(data.scores.filter((s: RawScore) => s.judgeId === judgeId));
         setCriteria(data.criteria);
         setContestants(data.contestants);
         setEvent(data.event);
         setLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) setLoading(false);
       });
+    return () => {
+      cancelled = true;
+    };
   }, [judgeId, eventId, phase, realtimeVersion]);
   if (loading) return <div className="text-center py-8">Loading raw scores...</div>;
   const mainGroups = criteria

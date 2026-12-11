@@ -83,6 +83,7 @@ export function useRealtimeData(eventId?: number | string | null) {
     let cancelled = false;
     let socket: Socket | null = null;
     let pollTimer: NodeJS.Timeout | null = null;
+    let hasConnected = false;
 
     const bump = () => {
       if (!cancelled) setVersion((v) => v + 1);
@@ -110,7 +111,12 @@ export function useRealtimeData(eventId?: number | string | null) {
       // Admin screens need the judge's score updates, which are sent to the
       // event's room - so this socket joins the same room.
       if (targetEvent) socket?.emit("join-event", targetEvent);
-      announce(targetEvent);
+      // The first connect must NOT count as a change: every screen fetches
+      // once on mount, so announcing here made each sheet (and print page)
+      // read everything twice on open. Only a reconnect, when data may have
+      // changed while the socket was down, needs a refetch.
+      if (hasConnected) announce(targetEvent);
+      hasConnected = true;
     };
 
     const handleDataChanged = (data: { eventId: number; type: string }) => {

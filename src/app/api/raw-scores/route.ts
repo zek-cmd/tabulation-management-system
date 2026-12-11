@@ -6,6 +6,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const eventIdParam = searchParams.get("eventId");
   const phaseParam = searchParams.get("phase");
+  const judgeIdParam = searchParams.get("judgeId");
   let event;
   if (eventIdParam) {
     event = await prisma.event.findUnique({
@@ -59,9 +60,13 @@ export async function GET(req: NextRequest) {
 
   // Get all scores for the event
   const scores = await prisma.score.findMany({
-    where: { 
-      eventId: event.id, 
-      ...(phaseParam && { phase: phaseParam })
+    where: {
+      eventId: event.id,
+      ...(phaseParam && { phase: phaseParam }),
+      // A single judge's raw sheet only needs its own rows; asking for the
+      // whole event's scores made it download every judge's scores and then
+      // throw the others away.
+      ...(judgeIdParam && { judgeId: Number(judgeIdParam) }),
     },
     // Only the columns the sheet prints. Including the whole contestant and
     // judge rows sent the same name and number over and over, once per score.
