@@ -205,6 +205,56 @@ app.prepare().then(() => {
   // Store io instance globally for API routes
   ioInstance = io;
 
+  // --- Judge presence -----------------------------------------------------
+  // A judge is "online" only while their heartbeat is fresh. Judges poll
+  // every few seconds (socket heartbeat, plus an HTTP heartbeat as backup),
+  // so a judge who loses the LAN/WLAN, closes the scoring page, or whose
+  // phone dies stops heartbeating and is swept out here automatically --
+  // no page refresh anywhere, and no stale green dot on the admin screen.
+  const JUDGE_STALE_MS = 20000; // 4 missed heartbeats (every 5s) = offline
+
+  function judgeKeyOf(id) {
+    const text = String(id ?? '').trim();
+    return /^\d+$/.test(text) ? Number(text) : text;
+  }
+
+  function pruneStaleJudges() {
+    const now = Date.now();
+    let changed = false;
+    for (const [judgeId, entry] of activeJudges.entries()) {
+      if (now - entry.lastSeen > JUDGE_STALE_MS) {
+        log(`Presence: judge ${judgeId} heartbeat expired, marking offline`);
+        activeJudges.delete(judgeId);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function emitJudgesStatus() {
+    pruneStaleJudges();
+    io.emit('judges-status', Array.from(activeJudges.keys()));
+  }
+
+  // Record (or refresh) a judge as online. Emits only when the set changes,
+  // so a heartbeat every few seconds does not spam every admin screen.
+  function touchJudge(judgeId, socketId) {
+    const key = judgeKeyOf(judgeId);
+    if (!key) return;
+    const existing = activeJudges.get(key);
+    const wasOnline = !!existing && Date.now() - existing.lastSeen <= JUDGE_STALE_MS;
+    activeJudges.set(key, {
+      socketId: socketId || (existing && existing.socketId) || null,
+      lastSeen: Date.now(),
+    });
+    if (!wasOnline) emitJudgesStatus();
+  }
+
+  function removeJudge(judgeId) {
+    const key = judgeKeyOf(judgeId);
+    if (activeJudges.delete(key)) emitJudgesStatus();
+  }
+
   // Set io instance in socket utils
   setIoInstance(io);
   log('Socket.IO instance set in socketUtils');
@@ -214,16 +264,16 @@ app.prepare().then(() => {
 
     // Hand this screen the current list straight away, so the admin's chat
     // shows the right online dots even before any judge connects or leaves.
-    socket.emit('judges-status', Array.from(activeJudges.keys()));
+    emitJudgesStatus();
     
     // Expect judge to send their ID on connect
     // The client sends the id as text (it comes from the page URL), while the
     // admin screens hold numbers - store it as a number so every list matches.
     socket.on('judge-online', (judgeId) => {
-      const judgeKey = /^\d+$/.test(String(judgeId)) ? Number(judgeId) : judgeId;
+      const judgeKey = judgeKeyOf(judgeId);
       log('Judge online:', judgeKey, 'Socket:', socket.id);
-      activeJudges.set(judgeKey, socket.id);
-      io.emit('judges-status', Array.from(activeJudges.keys()));
+      socket.data.judgeKey = judgeKey;
+      touchJudge(judgeKey, socket.id);
       log('Active judges:', Array.from(activeJudges.keys()));
     });
 
@@ -234,11 +284,22 @@ app.prepare().then(() => {
       log('Current rooms for socket:', Array.from(socket.rooms));
     });
 
-    // Handle heartbeat/ping from judge clients
+    // Handle heartbeat/ping from judge clients: refresh last-seen, and bring
+    // the judge back if they had already been swept offline (e.g. after a
+    // network drop longer than the stale window).
     socket.on('judge-heartbeat', (judgeId) => {
-      // Update last seen timestamp for the judge
-      log(`Heartbeat received from judge ${judgeId}`);
-      // Socket.io handles ping/pong automatically, but this gives us explicit confirmation
+      const judgeKey = judgeKeyOf(judgeId || socket.data.judgeKey);
+      if (judgeKey) {
+        socket.data.judgeKey = judgeKey;
+        touchJudge(judgeKey, socket.id);
+      }
+    });
+
+    // The judge says goodbye (page closing, leaving the scoring screen, or
+    // pressing Logout): go offline right now instead of waiting for expiry.
+    socket.on('judge-offline', (judgeId) => {
+      log('Judge offline (client signal):', judgeId);
+      removeJudge(judgeId || socket.data.judgeKey);
     });
 
     // Handle connection errors
@@ -248,48 +309,75 @@ app.prepare().then(() => {
 
     socket.on('disconnect', (reason) => {
       log('Socket disconnected:', socket.id, 'Reason:', reason);
-      for (const [judgeId, id] of activeJudges.entries()) {
-        if (id === socket.id) {
-          log('Removing judge from active list:', judgeId);
-          activeJudges.delete(judgeId);
-          break;
+      // Only clear the entry if it still points at THIS socket: a judge who
+      // reconnected already has a newer socket id and must stay online.
+      const judgeKey = socket.data.judgeKey;
+      if (judgeKey != null) {
+        const entry = activeJudges.get(judgeKeyOf(judgeKey));
+        if (entry && entry.socketId === socket.id) {
+          activeJudges.delete(judgeKeyOf(judgeKey));
+          emitJudgesStatus();
+        }
+      } else {
+        for (const [judgeId, entry] of activeJudges.entries()) {
+          if (entry.socketId === socket.id) {
+            activeJudges.delete(judgeId);
+            emitJudgesStatus();
+            break;
+          }
         }
       }
-      io.emit('judges-status', Array.from(activeJudges.keys()));
       log('Active judges after disconnect:', Array.from(activeJudges.keys()));
     });
   });
 
-  // Periodic cleanup of stale connections (every 30 seconds)
+  // Sweep judges whose heartbeat went stale (network lost, page closed
+  // without a goodbye, phone died). Runs often so the admin screen flips a
+  // judge to offline within seconds, not on the next manual refresh.
   setInterval(() => {
-    let cleanupCount = 0;
-    const currentTime = Date.now();
-    
-    // Check each active judge's socket connection
-    for (const [judgeId, socketId] of activeJudges.entries()) {
-      const socket = io.sockets.sockets.get(socketId);
-      
-      // If socket doesn't exist or is disconnected, remove from active list
-      if (!socket || !socket.connected) {
-        log(`Cleanup: Removing disconnected judge ${judgeId} with socket ${socketId}`);
-        activeJudges.delete(judgeId);
-        cleanupCount++;
-      }
-    }
-    
-    // If we cleaned up any judges, emit updated status
-    if (cleanupCount > 0) {
-      log(`Cleanup: Removed ${cleanupCount} stale judge connections`);
+    if (pruneStaleJudges()) {
       io.emit('judges-status', Array.from(activeJudges.keys()));
-      log('Active judges after cleanup:', Array.from(activeJudges.keys()));
+      log('Presence sweep, active judges:', Array.from(activeJudges.keys()));
     }
-  }, 30000); // Run every 30 seconds
+  }, 5000);
 
   // Expose endpoint for admin to get active judges
   server.on('request', (req, res) => {
     if (req.url === '/api/active-judges' || req.url === '/tabulation/api/active-judges') {
+      // Expire stale judges first, so a plain poll never reports a ghost.
+      pruneStaleJudges();
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ activeJudges: Array.from(activeJudges.keys()) }));
+      res.end(JSON.stringify({
+        activeJudges: Array.from(activeJudges.keys()),
+        judges: Array.from(activeJudges.entries()).map(([judgeId, entry]) => ({
+          judgeId,
+          online: true,
+          lastSeen: entry.lastSeen,
+        })),
+        serverTime: Date.now(),
+      }));
+    }
+
+    // Judge presence poll: POST heartbeat = "still here", POST offline =
+    // "page closed / left". This is the HTTP backup to the socket heartbeat,
+    // and the page-close signal (sendBeacon) lands here when the socket is
+    // already gone. Both work with or without the /tabulation prefix.
+    const presenceMatch = req.url?.split('?')[0].match(/^\/(?:tabulation\/)?api\/judge-presence\/([^/]+)\/(heartbeat|offline)\/?$/);
+    if (presenceMatch && req.method === 'POST') {
+      const judgeId = decodeURIComponent(presenceMatch[1]);
+      if (presenceMatch[2] === 'heartbeat') {
+        touchJudge(judgeId, null);
+      } else {
+        log(`Presence: judge ${judgeId} signalled offline (page closed/left)`);
+        removeJudge(judgeId);
+      }
+      pruneStaleJudges();
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({
+        success: true,
+        online: presenceMatch[2] === 'heartbeat',
+        activeJudges: Array.from(activeJudges.keys()),
+      }));
     }
 
     // Handle phase change emissions from API routes
@@ -506,7 +594,8 @@ app.prepare().then(() => {
           log(`Force logout judge from HTTP: judgeId=${judgeId}`);
           
           // Find and disconnect the socket for this judge
-          const socketId = activeJudges.get(parseInt(judgeId));
+          const entry = activeJudges.get(judgeKeyOf(judgeId));
+          const socketId = entry && entry.socketId;
           if (socketId) {
             const socket = io.sockets.sockets.get(socketId);
             if (socket) {
@@ -514,7 +603,7 @@ app.prepare().then(() => {
               socket.disconnect(true);
             }
             // Remove from active judges map
-            activeJudges.delete(parseInt(judgeId));
+            activeJudges.delete(judgeKeyOf(judgeId));
             // Emit updated judges status
             io.emit('judges-status', Array.from(activeJudges.keys()));
             log('Active judges after forced logout:', Array.from(activeJudges.keys()));

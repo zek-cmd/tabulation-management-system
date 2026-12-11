@@ -117,7 +117,14 @@ export function computeFinalScore(
   const deduction = Number.isFinite(typed) && typed > 0 ? Math.round(typed * 100) / 100 : 0;
 
   return {
-    pieces: pieceRows.map(({ judgeAverages, ...rest }) => rest),
+    pieces: pieceRows.map((row) => ({
+      criteriaId: row.criteriaId,
+      name: row.name,
+      weight: row.weight,
+      average: row.average,
+      judgeCount: row.judgeCount,
+      weighted: row.weighted,
+    })),
     rawTotal,
     baseScore,
     awardBonus,

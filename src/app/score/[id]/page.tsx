@@ -9,7 +9,7 @@ import { compareByNumberThenName, compareContestantNames } from "@/lib/contestan
 import "../score-shake.css";
 
 import { Fragment, useEffect, useState, useCallback, useRef } from "react";
-import { connectJudgeSocket, disconnectJudgeSocket, joinEventRoom } from "@/lib/judgeSocket";
+import { connectJudgeSocket, disconnectJudgeSocket, joinEventRoom, markJudgeOffline, reconnectJudgeSocket } from "@/lib/judgeSocket";
 import { JudgeChatFab } from "@/components/ChatPanel";
 import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
@@ -513,68 +513,46 @@ export default function JudgeScorePage() {
     }
   }, [event, contestants, determineFinalists]);
 
-  // Handle browser close, navigation away, and page visibility changes
+  // Presence: tell the server "offline" the moment this page closes or is
+  // left, and "online again" the moment the judge comes back or the network
+  // returns. Switching tabs/apps no longer logs the judge out (that used to
+  // strand them offline); the heartbeat pauses while hidden, expires on the
+  // server if the page stays away, and resumes on return -- all without a
+  // manual refresh.
   useEffect(() => {
     if (!judgeId) return;
+    const id = Array.isArray(judgeId) ? judgeId[0] : judgeId;
 
-    const handleBeforeUnload = async () => {
-      // Call logout API to ensure server-side cleanup
-      try {
-        await fetch(getApiUrl(`/api/admin/judges/${judgeId}/logout`), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          keepalive: true // Important: ensures request completes even if page is closing
-        });
-      } catch (error) {
-        console.error('Error during beforeunload logout:', error);
-      }
+    // Page closing or being left: beacon the server NOW (the socket may
+    // already be gone), so the admin sees this judge offline immediately.
+    const handleLeave = () => {
+      markJudgeOffline(id);
       disconnectJudgeSocket();
     };
-
+    // Back to the tab (or restored from the browser cache): come alive again.
+    const handleComeBack = () => reconnectJudgeSocket();
     const handleVisibilityChange = () => {
-      if (document.hidden) {
-        // Page became hidden (switched tabs, minimized, etc.)
-        console.log('Page became hidden - judge may have navigated away');
-        // Start a timer to logout if page stays hidden too long
-        setTimeout(() => {
-          if (document.hidden && judgeId) {
-            console.log('Page has been hidden for 2 minutes - logging out judge');
-            fetch(getApiUrl(`/api/admin/judges/${judgeId}/logout`), {
-              method: "POST",
-              headers: { "Content-Type": "application/json" }
-            }).catch(console.error);
-            disconnectJudgeSocket();
-          }
-        }, 2 * 60 * 1000); // 2 minutes (reduced from 5)
-      } else {
-        // Page became visible again
-        console.log('Page became visible - judge returned');
-      }
+      if (!document.hidden) reconnectJudgeSocket();
+    };
+    const handleOffline = () => setConnectionStatus('disconnected');
+    const handleOnline = () => {
+      setConnectionStatus('connecting');
+      reconnectJudgeSocket();
     };
 
-    const handlePageHide = async () => {
-      // Modern browsers prefer 'pagehide' over 'beforeunload'
-      try {
-        await fetch(getApiUrl(`/api/admin/judges/${judgeId}/logout`), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          keepalive: true
-        });
-      } catch (error) {
-        console.error('Error during pagehide logout:', error);
-      }
-      disconnectJudgeSocket();
-    };
-
-    // Add event listeners
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handleLeave);
+    window.addEventListener('pagehide', handleLeave);
+    window.addEventListener('pageshow', handleComeBack);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
-      // Clean up event listeners
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handleLeave);
+      window.removeEventListener('pagehide', handleLeave);
+      window.removeEventListener('pageshow', handleComeBack);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [judgeId]);
@@ -1027,17 +1005,8 @@ export default function JudgeScorePage() {
   // Logout handler
   const handleLogout = async () => {
     if (judgeId) {
-      // Call the logout API to ensure server-side cleanup
-      try {
-        await fetch(getApiUrl(`/api/admin/judges/${judgeId}/logout`), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" }
-        });
-      } catch (error) {
-        console.error('Error during logout:', error);
-      }
-      
-      // Also disconnect the socket locally
+      // Tell the server right away (beacon + socket), then leave.
+      markJudgeOffline(Array.isArray(judgeId) ? judgeId[0] : judgeId);
       disconnectJudgeSocket();
       const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
       window.location.href = basePath + "/";

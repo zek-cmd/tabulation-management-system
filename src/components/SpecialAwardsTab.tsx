@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { isMultiPhase, phaseLabel, phaseOptions, type EventPhase } from "@/lib/phases";
 import { awardPoints, type SpecialAwardRow } from "@/lib/specialAwards";
-import { Trophy, Edit, Trash2, Plus, X } from "lucide-react";
+import { Trophy, Edit, Trash2, Plus } from "lucide-react";
 
 type Event = {
   id: number;

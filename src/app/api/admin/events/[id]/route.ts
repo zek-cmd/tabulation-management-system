@@ -100,6 +100,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     data: { currentPhase },
   });
 
+  // Every admin and print screen follows the phase switch at once (a print
+  // page opened without ?phase= shows the event's current phase). The
+  // phase-changed message below still tells the judges which phase it is.
+  await notifyJudgeViews(req, id, "event");
+
   // Emit phase change event to all judges in this event
   try {
     console.log(`Making HTTP request to emit phase change: /api/emit-phase-change/${id}/${currentPhase}`);

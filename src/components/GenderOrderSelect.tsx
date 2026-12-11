@@ -11,22 +11,20 @@ import { cleanGenderLabel, parseGenderList } from "@/lib/gender";
 // adds their own labels, and removes labels they no longer want. Up/down
 // buttons do the same job on touch screens where dragging is fiddly.
 //
-// Props: `genders` is the current list (array). `value`/`onChange` with a
-// comma-separated string are still accepted for older callers: the string is
-// parsed into the list, and onChange receives the new list joined, unless
-// the caller expects an array (detected from the value's type).
+// Props: `value` is the comma-separated gender list and `onChange` receives
+// the new list joined the same way.
 
 interface GenderOrderSelectProps {
   id?: string;
-  value: string | string[];
-  onChange: (value: any) => void;
+  value: string;
+  onChange: (value: string) => void;
   disabled?: boolean;
 }
 
 export function GenderOrderSelect({ id, value, onChange, disabled }: GenderOrderSelectProps) {
   const list = parseGenderList(value);
   const emit = (next: string[]) => {
-    onChange(Array.isArray(value) ? next : next.join(","));
+    onChange(next.join(","));
   };
 
   const [draft, setDraft] = useState("");

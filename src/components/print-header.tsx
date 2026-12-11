@@ -1,3 +1,5 @@
+import { logoDisplaySrc } from "@/lib/logoUrl";
+
 type PrintEvent = {
   name: string;
   date: string;
@@ -8,8 +10,7 @@ type PrintEvent = {
 };
 
 export function PrintHeader({ event }: { event: PrintEvent | null }) {
-  const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
-  const logoSrc = event?.logoUrl ? `${basePath}${event.logoUrl}` : `${basePath}/favicon.ico`;
+  const logoSrc = logoDisplaySrc(event?.logoUrl);
   // next/image needs a plain <img> here: uploaded logos are not known at build time
   return (
     // <div className="w-full flex flex-col items-center mb-8 print:mb-4">

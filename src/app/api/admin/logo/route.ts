@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
+import { notifyJudgeViews } from "@/lib/realtimeNotify";
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -105,6 +106,10 @@ export async function POST(req: NextRequest) {
     await removeStoredLogo(event.logoUrl);
   }
 
+  // Every open screen (admin, judges, print pages) redraws its header with
+  // the new logo right away, no refresh needed.
+  await notifyJudgeViews(req, eventId, "event");
+
   return NextResponse.json(updated);
 }
 
@@ -132,6 +137,9 @@ export async function DELETE(req: NextRequest) {
     data: { logoUrl: null },
     select: { id: true, logoUrl: true },
   });
+
+  // Back to the default logo everywhere at once, print pages included.
+  await notifyJudgeViews(req, eventId, "event");
 
   return NextResponse.json(updated);
 }

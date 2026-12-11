@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 // One connection pool for the whole app, not one per route.
 import { prisma } from "@/lib/prisma";
+import { notifyJudgeViews } from "@/lib/realtimeNotify";
 import { canonicalGender, parseGenderList } from "@/lib/gender";
 import { storedPhases } from "@/lib/phases";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     const { eventId, contestantIds } = await request.json();
 
@@ -110,6 +111,9 @@ export async function POST(request: Request) {
         contestantId: contestantId
       }))
     });
+
+    // Open final-rank and print sheets redraw with the new finalist list.
+    await notifyJudgeViews(request, eventId, "scores");
 
     return NextResponse.json({ 
       success: true, 

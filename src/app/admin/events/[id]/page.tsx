@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Toaster } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { GENDERS } from "@/lib/gender";
-import { isPhaseLocked, lockedPhaseMap, withPhaseLock, type LockedPhaseMap } from "@/lib/judgeLocks";
+import { withPhaseLock, type LockedPhaseMap } from "@/lib/judgeLocks";
 import { isMultiPhase, phaseOptions, phaseRoundLabel, storedPhases } from "@/lib/phases";
 import { RawScoresTable } from "@/components/RawScoresTable";
 import { SubmittedScoresUnlock } from "@/components/SubmittedScoresUnlock";

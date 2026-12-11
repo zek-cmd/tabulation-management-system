@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { notifyJudgeViews } from "@/lib/realtimeNotify";
 
 // Special awards of one event, each with the contestants who qualified for it.
 // The row shape is the one src/lib/specialAwards.ts expects:
@@ -87,6 +88,9 @@ export async function POST(req: NextRequest) {
     },
   });
 
+  // Open result and print sheets redraw with the new award at once.
+  await notifyJudgeViews(req, eventId, "event");
+
   return NextResponse.json({
     id: award.id,
     name: award.name,
@@ -167,6 +171,9 @@ export async function PATCH(req: NextRequest) {
     include: { winners: { select: { contestantId: true } } },
   });
 
+  // Open result and print sheets redraw with the edited award at once.
+  await notifyJudgeViews(req, existing.eventId, "event");
+
   return NextResponse.json({
     id,
     name: updated?.name,
@@ -184,11 +191,14 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "A valid award id is required" }, { status: 400 });
   }
 
-  const existing = await prisma.specialAward.findUnique({ where: { id }, select: { id: true } });
+  const existing = await prisma.specialAward.findUnique({ where: { id }, select: { id: true, eventId: true } });
   if (!existing) {
     return NextResponse.json({ error: "Award not found" }, { status: 404 });
   }
 
   await prisma.specialAward.delete({ where: { id } });
+
+  // Open result and print sheets redraw without the removed award at once.
+  await notifyJudgeViews(req, existing.eventId, "event");
   return NextResponse.json({ success: true });
 }

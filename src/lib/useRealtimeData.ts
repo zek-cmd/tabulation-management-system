@@ -134,9 +134,23 @@ export function useRealtimeData(eventId?: number | string | null) {
       if (targetEvent === null || Number(data.eventId) === targetEvent) announce(targetEvent);
     };
 
+    // The admin switched the event's phase. This message only reaches
+    // sockets that joined this event's room, so hearing it is enough:
+    // refetch, and screens that follow the current phase (print pages
+    // opened without ?phase=) switch over with everything else.
+    const handlePhaseChanged = () => announce(targetEvent);
+
+    // All scores of the phase were cleared: same refetch as a reset.
+    const handleScoresCleared = (data: { eventId: number }) => {
+      if (!data) return;
+      if (targetEvent === null || Number(data.eventId) === targetEvent) announce(targetEvent);
+    };
+
     socket.on("connect", handleConnect);
     socket.on("data-changed", handleDataChanged);
     socket.on("contestant-reset", handleContestantReset);
+    socket.on("phase-changed", handlePhaseChanged);
+    socket.on("scores-cleared", handleScoresCleared);
     socket.on("disconnect", handleDisconnect);
     socket.on("connect_error", handleConnectError);
 
@@ -150,6 +164,8 @@ export function useRealtimeData(eventId?: number | string | null) {
       socket?.off("connect", handleConnect);
       socket?.off("data-changed", handleDataChanged);
       socket?.off("contestant-reset", handleContestantReset);
+      socket?.off("phase-changed", handlePhaseChanged);
+      socket?.off("scores-cleared", handleScoresCleared);
       socket?.off("disconnect", handleDisconnect);
       socket?.off("connect_error", handleConnectError);
       // The socket itself stays open for the other screens on this page.

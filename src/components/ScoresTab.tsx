@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogTrigger, DialogTitle } from "@/components/
 import { ClipboardList, Eye, Trophy, RotateCcw } from "lucide-react";
 import { FinalistSelectionTab } from "@/components/FinalistSelectionTab";
 import { TalentScoreSheet } from "@/components/TalentScoreSheet";
-import { isPhaseLocked, withPhaseLock, type LockedPhaseMap } from "@/lib/judgeLocks";
+import { isPhaseLocked, type LockedPhaseMap } from "@/lib/judgeLocks";
 import { isMultiPhase, phaseOptions, phaseRoundLabel, storedPhases, type EventPhase } from "@/lib/phases";
 import { getApiUrl } from "@/lib/api";
 import { toast } from "sonner";

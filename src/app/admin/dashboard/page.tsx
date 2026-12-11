@@ -16,7 +16,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { AdminChatFab } from "@/components/ChatPanel";
 import { GenderOrderSelect } from "@/components/GenderOrderSelect";
 import { parseGenderList } from "@/lib/gender";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { logoDisplaySrc } from "@/lib/logoUrl";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PhaseEditor } from "@/components/PhaseEditor";
 import { DEFAULT_PHASES, type EventPhase, storedPhases } from "@/lib/phases";
 
@@ -1263,7 +1264,7 @@ export default function AdminDashboard() {
                                   <label className="text-sm font-medium">Institution Logo</label>
                                   <div className="mt-2 flex items-center gap-3">
                                     <img
-                                      src={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}${editLogoUrl || "/favicon.ico"}`}
+                                      src={logoDisplaySrc(editLogoUrl)}
                                       alt="Institution logo"
                                       className="h-16 w-16 rounded border object-contain bg-white"
                                     />
