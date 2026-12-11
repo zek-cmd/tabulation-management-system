@@ -29,9 +29,12 @@ model Event {
   separateGenders Boolean @default(false)
   separateTalent Boolean  @default(false)
   // The order the gender groups appear on the judges' live scoring sheet,
-  // as a comma separated list of the Sex values. "MIX,MALE,FEMALE" puts the
-  // mix group first; the default keeps males first as before.
-  genderOrder String      @default("MALE,FEMALE,MIX")
+  // as a comma separated list of gender labels ("Mix,Male,Female" puts the
+  // mix group first). The labels themselves live in `genders`.
+  genderOrder String      @default("Male,Female,Mix")
+  // The gender labels this event uses, as JSON: ["Male","Female","Mix"].
+  // The admin can add their own labels; a contestant's sex is one of these.
+  genders     Json?
   finalistsCount Int       @default(0)
   tieBreakingStrategy TieBreakingStrategy @default(INCLUDE_TIES)
   minScorePercent Int     @default(70) // Judges may never score below this share of a criteria's weight
@@ -49,19 +52,13 @@ model Event {
 }
 
 enum EventType {
-  PAGEANT // Has gender and grade/section
-  GENERAL // Drum and lyre, choral, etc. - no gender or grade/section
+  PAGEANT // Has gender and representing
+  GENERAL // No gender or representing
 }
 
 enum EventStatus {
   ACTIVE
   INACTIVE
-}
-
-enum Sex {
-  MALE
-  FEMALE
-  MIX
 }
 
 enum TieBreakingStrategy {
@@ -75,8 +72,10 @@ model Contestant {
   id      Int    @id @default(autoincrement())
   number  Int
   name    String
-  sex     Sex?
-  grade   String? // Grade / course of the contestant (e.g. "BSIT - 3A")
+  // One of the event's gender labels (exactly as the admin wrote it), or
+  // null. Free text now, because events may define their own genders.
+  sex     String?
+  grade   String? // Who the contestant represents (e.g. "BSIT - 3A")
   durationSeconds Int? // Official performance length, shown on the contestants list
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
   eventId Int

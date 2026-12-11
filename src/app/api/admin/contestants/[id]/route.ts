@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
+import { matchGenderLabel } from "@/lib/gender";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { number, name, sex, grade, durationSeconds } = await req.json();
@@ -8,12 +9,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!number || !name || !id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
+  const existing = await prisma.contestant.findUnique({ where: { id: Number(id) }, select: { eventId: true } });
+  const event = existing
+    ? await prisma.event.findUnique({ where: { id: existing.eventId }, select: { genders: true, genderOrder: true } })
+    : null;
   const contestant = await prisma.contestant.update({
     where: { id: Number(id) },
     data: {
       number: Number(number),
       name,
-      sex: sex || null,
+      sex: matchGenderLabel(sex, event?.genders ?? event?.genderOrder),
       grade: grade || null,
       durationSeconds: durationSeconds ? Number(durationSeconds) : null,
     },

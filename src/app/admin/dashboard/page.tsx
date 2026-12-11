@@ -15,6 +15,7 @@ import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key, Download, Upload } from 
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AdminChatFab } from "@/components/ChatPanel";
 import { GenderOrderSelect } from "@/components/GenderOrderSelect";
+import { parseGenderList } from "@/lib/gender";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PhaseEditor } from "@/components/PhaseEditor";
 import { DEFAULT_PHASES, type EventPhase, storedPhases } from "@/lib/phases";
@@ -59,8 +60,9 @@ export default function AdminDashboard() {
   // Phases that already hold scores: these cannot be deleted
   const [editLockedPhases, setEditLockedPhases] = useState<string[]>([]);
   const [editSeparateGenders, setEditSeparateGenders] = useState(false);
-  // Order of the gender groups on the judges' live sheet, as "MIX,MALE,FEMALE"
-  const [editGenderOrder, setEditGenderOrder] = useState("MALE,FEMALE,MIX");
+  // Gender labels for this event in display order, as "Mix,Male,Female".
+  // The admin can add their own labels in the editor below.
+  const [editGenderOrder, setEditGenderOrder] = useState("Male,Female,Mix");
   const [editEventType, setEditEventType] = useState("PAGEANT");
   const [editFinalistsCount, setEditFinalistsCount] = useState("");
   const [editTieBreakingStrategy, setEditTieBreakingStrategy] = useState("INCLUDE_TIES");
@@ -116,7 +118,7 @@ export default function AdminDashboard() {
           .catch(() => setEditLockedPhases([]));
         setEditEventType(fullEvent.eventType || "PAGEANT");
         setEditSeparateGenders(fullEvent.separateGenders || false);
-        setEditGenderOrder(fullEvent.genderOrder || "MALE,FEMALE,MIX");
+        setEditGenderOrder(fullEvent.genderOrder || "Male,Female,Mix");
         setEditLogoUrl(fullEvent.logoUrl || null);
         setEditFinalistsCount(fullEvent.finalistsCount ? fullEvent.finalistsCount.toString() : "");
         setEditTieBreakingStrategy(fullEvent.tieBreakingStrategy || "INCLUDE_TIES");
@@ -127,7 +129,7 @@ export default function AdminDashboard() {
       setEditPhases(DEFAULT_PHASES);
       setEditEventType("PAGEANT");
       setEditSeparateGenders(false);
-      setEditGenderOrder("MALE,FEMALE,MIX");
+      setEditGenderOrder("Male,Female,Mix");
       setEditFinalistsCount("");
       setEditTieBreakingStrategy("INCLUDE_TIES");
     }
@@ -196,6 +198,7 @@ export default function AdminDashboard() {
         // Gender splitting only makes sense for a pageant
         separateGenders: editEventType === "PAGEANT" ? editSeparateGenders : false,
         genderOrder: editGenderOrder,
+        genders: parseGenderList(editGenderOrder),
         finalistsCount: editFinalistsCount ? parseInt(editFinalistsCount) : undefined,
         tieBreakingStrategy: editTieBreakingStrategy
       }),
@@ -260,8 +263,8 @@ export default function AdminDashboard() {
   const [newHasTwoPhases, setNewHasTwoPhases] = useState(false);
   const [newPhases, setNewPhases] = useState<EventPhase[]>(DEFAULT_PHASES);
   const [newSeparateGenders, setNewSeparateGenders] = useState(false);
-  // Order of the gender groups on the judges' live sheet, as "MIX,MALE,FEMALE"
-  const [newGenderOrder, setNewGenderOrder] = useState("MALE,FEMALE,MIX");
+  // Gender labels for this event in display order, as "Mix,Male,Female"
+  const [newGenderOrder, setNewGenderOrder] = useState("Male,Female,Mix");
   const [newEventType, setNewEventType] = useState("PAGEANT");
   const [newFinalistsCount, setNewFinalistsCount] = useState("");
   const [newTieBreakingStrategy, setNewTieBreakingStrategy] = useState("INCLUDE_TIES");
@@ -284,6 +287,7 @@ export default function AdminDashboard() {
         // Gender splitting only makes sense for a pageant
         separateGenders: newEventType === "PAGEANT" ? newSeparateGenders : false,
         genderOrder: newGenderOrder,
+        genders: parseGenderList(newGenderOrder),
         finalistsCount: newFinalistsCount ? parseInt(newFinalistsCount) : undefined,
         tieBreakingStrategy: newTieBreakingStrategy
       }),
@@ -317,7 +321,7 @@ export default function AdminDashboard() {
       setNewPhases(DEFAULT_PHASES);
       setNewEventType("PAGEANT");
       setNewSeparateGenders(false);
-      setNewGenderOrder("MALE,FEMALE,MIX");
+      setNewGenderOrder("Male,Female,Mix");
       setNewFinalistsCount("");
       setNewTieBreakingStrategy("INCLUDE_TIES");
       setFormError("");
@@ -1027,8 +1031,8 @@ export default function AdminDashboard() {
                           <SelectValue placeholder="Select event category" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="PAGEANT">Pageant (with gender and grade/section)</SelectItem>
-                          <SelectItem value="GENERAL">General (drum and lyre, choral, etc.)</SelectItem>
+                          <SelectItem value="PAGEANT">Pageant</SelectItem>
+                          <SelectItem value="GENERAL">General</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -1040,18 +1044,18 @@ export default function AdminDashboard() {
                           onCheckedChange={setNewSeparateGenders}
                         />
                         <label htmlFor="separate-genders" className="text-sm font-medium">
-                          Separate judging by gender (Male/Female/Mix)
+                          Separate judging by gender
                         </label>
                       </div>
                     )}
-                    {newEventType === "PAGEANT" && newSeparateGenders && (
+                    {newEventType === "PAGEANT" && (
                       <div className="space-y-1">
                         <label htmlFor="gender-order" className="text-sm font-medium">
-                          Order of the gender groups on the judges&apos; sheet
+                          Genders and their order on the judges&apos; sheet
                         </label>
                         <GenderOrderSelect id="gender-order" value={newGenderOrder} onChange={setNewGenderOrder} />
                         <p className="text-xs text-muted-foreground">
-                          The first group picked appears at the top of the live scoring sheet.
+                          The first gender appears at the top of the live scoring sheet.
                         </p>
                       </div>
                     )}
@@ -1355,8 +1359,8 @@ export default function AdminDashboard() {
                                       <SelectValue placeholder="Select event category" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                      <SelectItem value="PAGEANT">Pageant (with gender and grade/section)</SelectItem>
-                                      <SelectItem value="GENERAL">General (drum and lyre, choral, etc.)</SelectItem>
+                                      <SelectItem value="PAGEANT">Pageant</SelectItem>
+                                      <SelectItem value="GENERAL">General</SelectItem>
                                     </SelectContent>
                                   </Select>
                                 </div>
@@ -1368,14 +1372,14 @@ export default function AdminDashboard() {
                                       onCheckedChange={setEditSeparateGenders}
                                     />
                                     <label htmlFor={`edit-separate-genders-${event.id}`} className="text-sm font-medium">
-                                      Separate judging by gender (Male/Female/Mix)
+                                      Separate judging by gender
                                     </label>
                                   </div>
                                 )}
-                                {editEventType === "PAGEANT" && editSeparateGenders && (
+                                {editEventType === "PAGEANT" && (
                                   <div className="space-y-1">
                                     <label htmlFor={`edit-gender-order-${event.id}`} className="text-sm font-medium">
-                                      Order of the gender groups on the judges&apos; sheet
+                                      Genders and their order on the judges&apos; sheet
                                     </label>
                                     <GenderOrderSelect
                                       id={`edit-gender-order-${event.id}`}
@@ -1383,7 +1387,7 @@ export default function AdminDashboard() {
                                       onChange={setEditGenderOrder}
                                     />
                                     <p className="text-xs text-muted-foreground">
-                                      The first group picked appears at the top of the live scoring sheet.
+                                      The first gender appears at the top of the live scoring sheet.
                                     </p>
                                   </div>
                                 )}

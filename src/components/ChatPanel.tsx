@@ -78,7 +78,7 @@ function bubbleTime(iso: string) {
 function Badge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white shadow">
+    <span className="animate-heartbeat absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white shadow">
       {count > 99 ? "99+" : count}
     </span>
   );
@@ -752,7 +752,7 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
                       )}
                     </div>
                     {thread.unread > 0 && (
-                      <span className="mt-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white">
+                      <span className="animate-heartbeat mt-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white">
                         {thread.unread}
                       </span>
                     )}

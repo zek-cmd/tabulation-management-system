@@ -3,7 +3,7 @@ import { getApiUrl } from "@/lib/api";
 import { isPhaseLocked, withPhaseLock, type LockedPhaseMap } from "@/lib/judgeLocks";
 import { isMultiPhase, phaseRoundLabel, phaseOptions, storedPhases, type EventPhase } from "@/lib/phases";
 import { minScoreFor, DEFAULT_MIN_SCORE_PERCENT } from "@/lib/scoreLimits";
-import { GENDERS, GENDER_GROUP_LABELS, genderOrderList, genderKey, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
+import { canonicalGender, genderGroupLabel, genderGroupsFor, genderOrderList, genderKey, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
 import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
 
 import "../score-shake.css";
@@ -62,7 +62,7 @@ interface Score {
 export default function JudgeScorePage() {
   const params = useParams();
   const judgeId = params?.id;
-  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; genderOrder?: string; separateTalent: boolean; hasTwoPhases: boolean; phases?: EventPhase[] | null; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number } | null>(null);
+  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; genderOrder?: string; genders?: unknown; separateTalent: boolean; hasTwoPhases: boolean; phases?: EventPhase[] | null; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number } | null>(null);
   const [judge, setJudge] = useState<{ id: number; name: string; number: number; lockedPreliminary: boolean; lockedFinal: boolean; lockedPhases?: LockedPhaseMap | null } | null>(null);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [filteredContestants, setFilteredContestants] = useState<Contestant[]>([]);
@@ -240,11 +240,11 @@ export default function JudgeScorePage() {
       };
 
       if (separateGenders) {
-        // Separate by gender (Male, Female and Mix are judged as separate groups)
+        // Separate by gender: every gender group present is judged on its own
         const genderFinalists: Contestant[] = [];
 
-        for (const gender of GENDERS) {
-          const group = averages.filter(avg => avg.contestant.sex === gender);
+        for (const gender of genderGroupsFor(allContestants.map(c => c.sex))) {
+          const group = averages.filter(avg => canonicalGender(avg.contestant.sex) === gender);
           if (group.length === 0) continue;
           // Get finalists for each gender using the specified strategy
           genderFinalists.push(...await getFinalistsWithStrategy(group, finalistsCount, tieBreakingStrategy));
@@ -1233,8 +1233,8 @@ export default function JudgeScorePage() {
                     // With gender separation on, males open the sheet first, then
                     // females, then the rest; the picked order rules inside a group.
                     if (event?.separateGenders) {
-                      const aSex = sexSortOrderWith(a.sex, event?.genderOrder);
-                      const bSex = sexSortOrderWith(b.sex, event?.genderOrder);
+                      const aSex = sexSortOrderWith(a.sex, event?.genderOrder, event?.genders);
+                      const bSex = sexSortOrderWith(b.sex, event?.genderOrder, event?.genders);
 
                       if (aSex !== bSex) {
                         return aSex - bSex;
@@ -1332,8 +1332,8 @@ export default function JudgeScorePage() {
                     return groups;
                   }, {} as Record<string, typeof sortedContestants>);
 
-                  const genderOrder = genderOrderList(event?.genderOrder);
-                  const genderLabels = GENDER_GROUP_LABELS;
+                  const genderOrder = genderOrderList(event?.genderOrder, event?.genders);
+                  const genderLabels = (key: string) => genderGroupLabel(key);
 
                   return genderOrder.flatMap(gender => {
                     const contestants = genderGroups[gender] || [];
@@ -1348,7 +1348,7 @@ export default function JudgeScorePage() {
                           colSpan={1 + mainGroups.reduce((sum, main) => sum + main.subCriterias.length, 0) + 3}
                           className="border-b-2 border-muted p-3 text-center font-bold text-sm"
                         >
-                          {genderLabels[gender as keyof typeof genderLabels]}
+                          {genderLabels(gender)}
                         </td>
                       </tr>
                     );

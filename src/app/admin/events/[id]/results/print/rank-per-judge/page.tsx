@@ -12,7 +12,7 @@ export default function PrintRankPerJudgePage() {
   const eventId = Array.isArray(params.id) ? params.id[0] : params.id;
   const [event, setEvent] = useState<{ id: number, name: string } | null>(null);
   const [judges, setJudges] = useState<{ id: number, name: string, number: number }[]>([]);
-  const [eventSettings, setEventSettings] = useState<{separateGenders: boolean, finalistsCount: number, currentPhase: string, hasTwoPhases: boolean, phases?: unknown} | null>(null);
+  const [eventSettings, setEventSettings] = useState<{separateGenders: boolean, genderOrder?: string, genders?: unknown, finalistsCount: number, currentPhase: string, hasTwoPhases: boolean, phases?: unknown} | null>(null);
   const [loading, setLoading] = useState(true);
   // Redraws the page whenever the admin edits anything for this event
   // (institution, venue, logo, judges, criteria, scores) so a printed copy is never stale.
@@ -38,6 +38,8 @@ export default function PrintRankPerJudgePage() {
       setJudges(scoresData.judges || []);
       setEventSettings({
         separateGenders: eventData.separateGenders || false,
+    genderOrder: eventData.genderOrder || undefined,
+    genders: eventData.genders || undefined,
         finalistsCount: eventData.finalistsCount || 5,
         currentPhase: eventData.currentPhase || 'PRELIMINARY',
         hasTwoPhases: eventData.hasTwoPhases || false,

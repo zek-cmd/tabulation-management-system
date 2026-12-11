@@ -8,7 +8,7 @@ import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
-import { GENDER_OPTIONS, sexSortOrder } from "@/lib/gender";
+import { parseGenderList, sexSortOrderWith } from "@/lib/gender";
 import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
 import { Edit, Trash2, Plus, Users, X } from "lucide-react";
 
@@ -30,6 +30,8 @@ type Event = {
   venue?: string;
   status: string;
   eventType?: string;
+  genders?: unknown;
+  genderOrder?: string;
 };
 
 interface ContestantsTabProps {
@@ -37,9 +39,17 @@ interface ContestantsTabProps {
 }
 
 export function ContestantsTab({ event }: ContestantsTabProps) {
-  // A general event (drum and lyre, chorale, etc.) has no gender or grade/section.
+  // A general event has no gender or representing.
   const isPageant = (event?.eventType ?? "PAGEANT") === "PAGEANT";
+  // The genders this event offers: the admin's own list, in display order.
+  const genderOptions = parseGenderList(event?.genders ?? event?.genderOrder);
   const [contestants, setContestants] = useState<Contestant[]>([]);
+  // Any gender already used by a contestant stays selectable, even if the
+  // admin later removed it from the event's list.
+  const allGenderOptions = [
+    ...genderOptions,
+    ...Array.from(new Set(contestants.map(c => c.sex).filter((s): s is string => !!s && !genderOptions.includes(s)))),
+  ];
   const [contestantsLoading, setContestantsLoading] = useState(false);
   // How the list is ordered. Number first by default; equal numbers fall back
   // to the contestants' names, A to Z.
@@ -51,8 +61,8 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
     }
 
     if (sortMode === "GENDER") {
-      const aSex = sexSortOrder(a.sex);
-      const bSex = sexSortOrder(b.sex);
+      const aSex = sexSortOrderWith(a.sex, event?.genderOrder, genderOptions);
+      const bSex = sexSortOrderWith(b.sex, event?.genderOrder, genderOptions);
 
       if (aSex !== bSex) {
         return aSex - bSex;
@@ -272,8 +282,8 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
                         <SelectValue placeholder="Select gender" />
                       </SelectTrigger>
                       <SelectContent>
-                        {GENDER_OPTIONS.map(option => (
-                          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                        {allGenderOptions.map(option => (
+                          <SelectItem key={option} value={option}>{option}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -282,7 +292,7 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
                 {isPageant && (
                   <div>
                     <Input
-                      placeholder="Grade / Course"
+                      placeholder="Representing"
                       value={newContestantGrade}
                       onChange={e => setNewContestantGrade(e.target.value)}
                     />
@@ -392,8 +402,8 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
                     <SelectValue placeholder="Select gender" />
                   </SelectTrigger>
                   <SelectContent>
-                    {GENDER_OPTIONS.map(option => (
-                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                    {allGenderOptions.map(option => (
+                      <SelectItem key={option} value={option}>{option}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -402,7 +412,7 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
             {isPageant && (
               <div>
                 <Input
-                  placeholder="Grade / Course"
+                  placeholder="Representing"
                   value={editContestantGrade}
                   onChange={e => setEditContestantGrade(e.target.value)}
                 />

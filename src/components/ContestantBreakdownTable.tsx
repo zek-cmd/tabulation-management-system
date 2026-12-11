@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { getApiUrl } from "@/lib/api";
 import { storedPhases } from "@/lib/phases";
 import { useRealtimeData } from "@/lib/useRealtimeData";
-import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
+import { genderGroupLabel, genderGroupsFor, genderKey } from "@/lib/gender";
 import { computeFinalScore } from "@/lib/finalScore";
 
 interface RawScore {
@@ -35,6 +35,8 @@ interface ContestantBreakdownTableProps {
   phase?: string;
   eventSettings?: {
     separateGenders: boolean;
+    genderOrder?: string;
+    genders?: unknown;
     finalistsCount: number;
     currentPhase: string;
     hasTwoPhases: boolean;
@@ -150,7 +152,7 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
   const genderContestantData = new Map<string, ReturnType<typeof createContestantData>>();
 
   if (eventSettings?.separateGenders) {
-    for (const key of GENDER_ORDER) {
+    for (const key of genderGroupsFor(eligibleContestants.map(c => c.sex), eventSettings?.genderOrder, eventSettings?.genders)) {
       const group = eligibleContestants.filter(c => genderKey(c.sex) === key);
       if (group.length === 0) continue;
       genderContestantData.set(key, createContestantData(group));
@@ -264,10 +266,10 @@ export const ContestantBreakdownTable: React.FC<ContestantBreakdownTableProps> =
     <div>
       {eventSettings?.separateGenders ? (
         <>
-          {GENDER_ORDER.map(key => {
+          {genderGroupsFor(eligibleContestants.map(c => c.sex), eventSettings?.genderOrder, eventSettings?.genders).map(key => {
             const data = genderContestantData.get(key);
             if (!data || data.length === 0) return null;
-            return <React.Fragment key={key}>{renderBreakdownTable(data, GENDER_GROUP_LABELS[key])}</React.Fragment>;
+            return <React.Fragment key={key}>{renderBreakdownTable(data, genderGroupLabel(key))}</React.Fragment>;
           })}
         </>
       ) : (

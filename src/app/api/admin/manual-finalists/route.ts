@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 // One connection pool for the whole app, not one per route.
 import { prisma } from "@/lib/prisma";
-import { GENDERS } from "@/lib/gender";
+import { canonicalGender, parseGenderList } from "@/lib/gender";
 import { storedPhases } from "@/lib/phases";
 
 export async function POST(request: Request) {
@@ -22,7 +22,9 @@ export async function POST(request: Request) {
         currentPhase: true,
         hasTwoPhases: true,
         phases: true,
-        separateGenders: true
+        separateGenders: true,
+        genders: true,
+        genderOrder: true
       }
     });
 
@@ -56,26 +58,27 @@ export async function POST(request: Request) {
 
     // Validate selection based on gender separation
     if (event.separateGenders) {
-      // For gender-separated events, each gender group (Male, Female, Mix) needs exactly finalistsCount selections
+      // For gender-separated events, each gender group in the event's own
+      // list needs exactly finalistsCount selections
+      const eventGenders = parseGenderList(event.genders ?? event.genderOrder);
       const selectedIds = new Set(contestantIds);
-      const expectedGroups = GENDERS.filter(gender =>
-        contestants.some(c => c.sex === gender)
+      const expectedGroups = eventGenders.filter(gender =>
+        contestants.some(c => canonicalGender(c.sex) === gender)
       );
 
-      // Contestants without a known gender cannot be placed in a group
-      const ungrouped = contestants.filter(c => !(GENDERS as readonly string[]).includes(c.sex ?? ''));
+      // Contestants without a gender in the event's list cannot be placed
+      const ungrouped = contestants.filter(c => !expectedGroups.includes(canonicalGender(c.sex)));
       if (ungrouped.length > 0) {
         return NextResponse.json({
-          error: `Assign a gender (Male, Female or Mix) to contestant(s): ${ungrouped.length} without one`
+          error: `Assign a gender (${eventGenders.join(", ")}) to contestant(s): ${ungrouped.length} without one`
         }, { status: 400 });
       }
 
       for (const gender of expectedGroups) {
-        const groupCount = contestants.filter(c => c.sex === gender && selectedIds.has(c.id)).length;
+        const groupCount = contestants.filter(c => canonicalGender(c.sex) === gender && selectedIds.has(c.id)).length;
         if (groupCount !== event.finalistsCount) {
-          const label = gender.charAt(0) + gender.slice(1).toLowerCase();
           return NextResponse.json({
-            error: `Must select exactly ${event.finalistsCount} ${label} finalists (received ${groupCount})`
+            error: `Must select exactly ${event.finalistsCount} ${gender} finalists (received ${groupCount})`
           }, { status: 400 });
         }
       }

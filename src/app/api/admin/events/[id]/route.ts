@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyJudgeViews, notifyListChanged } from "@/lib/realtimeNotify";
 
-import { normalizeGenderOrder } from "@/lib/gender";
+import { normalizeGenderOrder, normalizeGenders, parseGenderList } from "@/lib/gender";
 import { normalizePhasesInput, resolveCurrentPhase, storedPhases } from "@/lib/phases";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, minScorePercent, eventType } = await req.json();
+  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, genders, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, minScorePercent, eventType } = await req.json();
   const { id } = await params;
   if (!name || !date || !id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -45,7 +45,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       ...(eventType && { eventType }),
       ...(separateGenders !== undefined && { separateGenders }),
       ...(separateTalent !== undefined && { separateTalent }),
-      ...(genderOrder !== undefined && { genderOrder: normalizeGenderOrder(genderOrder) }),
+      ...(genders !== undefined && {
+        genders: normalizeGenders(genders),
+        genderOrder: normalizeGenderOrder(genderOrder ?? parseGenderList(genders).join(","), genders),
+      }),
+      ...(genders === undefined && genderOrder !== undefined && {
+        genderOrder: normalizeGenderOrder(genderOrder, existing?.genders),
+      }),
       ...(finalistsCount !== undefined && { finalistsCount }),
       ...(hasTwoPhases !== undefined && { hasTwoPhases }),
       ...(phaseList && { phases: phaseList }),

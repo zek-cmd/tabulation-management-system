@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
+import { matchGenderLabel } from "@/lib/gender";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -18,11 +19,14 @@ export async function POST(req: NextRequest) {
   if (!number || !name || !eventId) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
+  // The picked gender is matched against the event's own list, so hand-typed
+  // casing ("male") saves as the label the admin defined ("Male").
+  const event = await prisma.event.findUnique({ where: { id: Number(eventId) }, select: { genders: true, genderOrder: true } });
   const contestant = await prisma.contestant.create({
     data: {
       number: Number(number),
       name,
-      sex: sex || null,
+      sex: matchGenderLabel(sex, event?.genders ?? event?.genderOrder),
       grade: grade || null,
       durationSeconds: durationSeconds ? Number(durationSeconds) : null,
       eventId: Number(eventId),

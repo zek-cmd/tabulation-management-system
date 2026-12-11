@@ -46,6 +46,8 @@ export default async function PrintCategoryResultsPage({ params, searchParams }:
 
   const eventSettings = eventData ? {
     separateGenders: eventData.separateGenders || false,
+    genderOrder: eventData.genderOrder || undefined,
+    genders: eventData.genders || undefined,
     finalistsCount: eventData.finalistsCount || 5,
     currentPhase: eventData.currentPhase || 'PRELIMINARY',
     hasTwoPhases: eventData.hasTwoPhases || false,

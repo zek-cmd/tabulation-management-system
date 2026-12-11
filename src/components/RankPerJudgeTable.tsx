@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { getApiUrl } from "@/lib/api";
 import { storedPhases } from "@/lib/phases";
 import { useRealtimeData } from "@/lib/useRealtimeData";
-import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
+import { genderGroupLabel, genderGroupsFor, genderKey } from "@/lib/gender";
 import { computeFinalScore, rankByNetScore } from "@/lib/finalScore";
 import { awardsForPhase, contestantAwardBonus, type SpecialAwardRow } from "@/lib/specialAwards";
 import { assignmentsByPenalty, penaltyPointsFor, type PenaltyEntry } from "@/lib/penalty";
@@ -36,6 +36,8 @@ interface RankPerJudgeTableProps {
   phase?: string;
   eventSettings?: {
     separateGenders: boolean;
+    genderOrder?: string;
+    genders?: unknown;
     finalistsCount: number;
     currentPhase: string;
     hasTwoPhases: boolean;
@@ -254,7 +256,7 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
     // Separate by gender - each group is ranked on its own
     genderContestantRows = new Map();
 
-    for (const key of GENDER_ORDER) {
+    for (const key of genderGroupsFor(eligibleContestants.map(c => c.sex), eventSettings?.genderOrder, eventSettings?.genders)) {
       const groupContestants = eligibleContestants.filter(c => genderKey(c.sex) === key);
       if (groupContestants.length === 0) continue;
 
@@ -351,10 +353,10 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
     <div>
       {eventSettings?.separateGenders ? (
         <>
-          {GENDER_ORDER.map(key => {
+          {genderGroupsFor(eligibleContestants.map(c => c.sex), eventSettings?.genderOrder, eventSettings?.genders).map(key => {
             const rows = genderContestantRows?.get(key);
             if (!rows || rows.length === 0) return null;
-            return <React.Fragment key={key}>{renderRankingTable(rows, GENDER_GROUP_LABELS[key])}</React.Fragment>;
+            return <React.Fragment key={key}>{renderRankingTable(rows, genderGroupLabel(key))}</React.Fragment>;
           })}
         </>
       ) : (

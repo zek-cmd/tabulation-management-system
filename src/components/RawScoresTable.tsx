@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from "react";
 import { getApiUrl } from "@/lib/api";
 import { useRealtimeData } from "@/lib/useRealtimeData";
-import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
+import { genderGroupLabel, genderGroupsFor, genderKey } from "@/lib/gender";
 import { sortByNumberThenName } from "@/lib/contestantSort";
 import { computeFinalScore } from "@/lib/finalScore";
 interface RawScore {
@@ -40,6 +40,8 @@ interface Event {
   id: number;
   name: string;
   separateGenders?: boolean;
+  genderOrder?: string;
+  genders?: unknown;
   hasTwoPhases?: boolean;
   currentPhase?: string;
   finalistsCount?: number;
@@ -155,7 +157,7 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
   if (event?.separateGenders) {
     // Separate rankings by gender (Male, Female, Mix, then unset/other)
     const groupRanks = new Map<string, Map<number, number>>();
-    for (const key of GENDER_ORDER) {
+    for (const key of genderGroupsFor(totals.map(c => c.sex), event?.genderOrder, event?.genders)) {
       groupRanks.set(key, calculateRanks(totals.filter(c => genderKey(c.sex) === key)));
     }
 
@@ -321,10 +323,10 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
               ];
             };
             
-            return GENDER_ORDER.flatMap(key =>
+            return genderGroupsFor(totalsWithRank.map(c => c.sex), event?.genderOrder, event?.genders).flatMap(key =>
               renderGenderGroup(
                 totalsWithRank.filter(c => genderKey(c.sex) === key),
-                GENDER_GROUP_LABELS[key]
+                genderGroupLabel(key)
               ) || []
             );
           })()}

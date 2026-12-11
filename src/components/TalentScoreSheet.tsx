@@ -8,7 +8,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetFooter
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { phaseLabel, phaseOptions } from "@/lib/phases";
-import { GENDER_GROUP_LABELS, genderOrderList, genderKey, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
+import { genderGroupLabel, genderOrderList, genderKey, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
 import { compareByNumberThenName } from "@/lib/contestantSort";
 import { Music } from "lucide-react";
 
@@ -53,6 +53,7 @@ interface TalentScoreSheetProps {
   event?: {
     separateGenders?: boolean;
     genderOrder?: string;
+    genders?: unknown;
     phases?: unknown;
     hasTwoPhases?: boolean;
     currentPhase?: string;
@@ -284,8 +285,8 @@ export function TalentScoreSheet({ eventId, currentPhase = "PRELIMINARY", judges
                   {(() => {
                     // Sort contestants by gender first (if separate genders), then by number
                     const sortedContestants = [...contestants].sort((a, b) => {
-                      const aSex = sexSortOrderWith(a.sex, event?.genderOrder);
-                      const bSex = sexSortOrderWith(b.sex, event?.genderOrder);
+                      const aSex = sexSortOrderWith(a.sex, event?.genderOrder, event?.genders);
+                      const bSex = sexSortOrderWith(b.sex, event?.genderOrder, event?.genders);
 
                       if (aSex !== bSex) {
                         return aSex - bSex;
@@ -350,8 +351,8 @@ export function TalentScoreSheet({ eventId, currentPhase = "PRELIMINARY", judges
                       return groups;
                     }, {} as Record<string, typeof sortedContestants>);
 
-                    const genderOrder = genderOrderList(event?.genderOrder);
-                    const genderLabels = GENDER_GROUP_LABELS;
+                    const genderOrder = genderOrderList(event?.genderOrder, event?.genders);
+                    const genderLabels = (key: string) => genderGroupLabel(key);
 
                     return genderOrder.flatMap(gender => {
                       const genderContestants = genderGroups[gender] || [];
@@ -366,7 +367,7 @@ export function TalentScoreSheet({ eventId, currentPhase = "PRELIMINARY", judges
                             colSpan={1 + talentCriteria.subCriterias.length}
                             className="border-b-2 border-muted p-3 text-center font-bold text-sm"
                           >
-                            {genderLabels[gender as keyof typeof genderLabels]}
+                            {genderLabels(gender)}
                           </td>
                         </tr>
                       );
@@ -374,11 +375,7 @@ export function TalentScoreSheet({ eventId, currentPhase = "PRELIMINARY", judges
                       // Add contestant rows
                       genderContestants.forEach(contestant => {
                         // Determine row background based on gender
-                        const rowClass = contestant.sex === 'MALE'
-                          ? 'bg-blue-50 dark:bg-blue-950/20'
-                          : contestant.sex === 'FEMALE'
-                          ? 'bg-pink-50 dark:bg-pink-950/20'
-                          : '';
+                        const rowClass = sexRowClass(contestant.sex);
 
                         rows.push(
                           <tr key={contestant.id} className={rowClass}>

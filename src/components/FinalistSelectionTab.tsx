@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 // Card components removed as they're no longer used
 import { getApiUrl } from "@/lib/api";
 import { storedPhases } from "@/lib/phases";
-import { GENDERS, GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
+import { canonicalGender, genderGroupLabel, genderGroupsFor, genderKey, parseGenderList } from "@/lib/gender";
 import { toast } from "sonner";
 import { Trophy, CheckCircle2 } from "lucide-react";
 
@@ -13,6 +13,8 @@ interface Event {
   id: number;
   name: string;
   separateGenders: boolean;
+    genderOrder?: string;
+    genders?: unknown;
   finalistsCount: number;
   currentPhase: string;
   hasTwoPhases: boolean;
@@ -40,6 +42,8 @@ interface FinalistSelectionTabProps {
 }
 
 export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabProps) {
+  // This event's own gender labels, in the admin's chosen order.
+  const eventGenders = parseGenderList(event.genders ?? event.genderOrder);
   const [loading, setLoading] = useState(true);
   const [contestants, setContestants] = useState<ContestantWithScore[]>([]);
   const [selectedFinalists, setSelectedFinalists] = useState<number[]>([]);
@@ -127,9 +131,9 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
             }
           };
 
-          // Male, Female and Mix are each ranked and selected separately
-          for (const gender of GENDERS) {
-            const group = processGenderGroup(contestantsWithScores.filter(c => c.contestant.sex === gender));
+          // Each gender in the event's list is ranked and selected separately
+          for (const gender of eventGenders) {
+            const group = processGenderGroup(contestantsWithScores.filter(c => canonicalGender(c.contestant.sex) === gender));
             if (group.length === 0) continue;
             allRanked.push(...group);
             processGenderTies(group);
@@ -256,10 +260,10 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
     if (event.separateGenders) {
       // Validate gender separation: each gender should have exactly finalistsCount selections
       const selectedContestants = contestants.filter(c => selectedFinalists.includes(c.contestant.id));
-      const genderCounts = GENDERS.map(gender => ({
+      const genderCounts = eventGenders.map(gender => ({
         gender,
-        label: GENDER_GROUP_LABELS[gender].replace(" Contestants", "").toLowerCase(),
-        count: selectedContestants.filter(c => c.contestant.sex === gender).length,
+        label: genderGroupLabel(gender).replace(" Contestants", "").toLowerCase(),
+        count: selectedContestants.filter(c => canonicalGender(c.contestant.sex) === gender).length,
       }));
 
       for (const group of genderCounts) {
@@ -349,9 +353,9 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
               <div className="text-sm text-gray-600">
                 {(() => {
                   const selectedContestants = contestants.filter(c => selectedFinalists.includes(c.contestant.id));
-                  const genderCounts = GENDERS.map(gender => {
-                    const label = GENDER_GROUP_LABELS[gender].replace(" Contestants", "");
-                    const count = selectedContestants.filter(c => c.contestant.sex === gender).length;
+                  const genderCounts = eventGenders.map(gender => {
+                    const label = genderGroupLabel(gender).replace(" Contestants", "");
+                    const count = selectedContestants.filter(c => canonicalGender(c.contestant.sex) === gender).length;
                     return `${label}: ${count}/${event.finalistsCount}`;
                   });
                   return `(${genderCounts.join(", ")})`;
@@ -371,8 +375,8 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
               if (event.separateGenders) {
                 // For gender-separated events, every gender group must be complete
                 const selectedContestants = contestants.filter(c => selectedFinalists.includes(c.contestant.id));
-                return GENDERS.some(gender =>
-                  selectedContestants.filter(c => c.contestant.sex === gender).length !== event.finalistsCount
+                return eventGenders.some(gender =>
+                  selectedContestants.filter(c => canonicalGender(c.contestant.sex) === gender).length !== event.finalistsCount
                 );
               } else {
                 // For non-gender-separated events, use original logic
@@ -391,13 +395,13 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
               <div className="text-yellow-800">
                 <strong>Ties detected:</strong> Select finalists from tied contestants for each gender.
                 {(() => {
-                  const tiedByGender = GENDERS
-                    .map(gender => ({ gender, tied: tiedContestants.filter(c => c.contestant.sex === gender) }))
+                  const tiedByGender = eventGenders
+                    .map(gender => ({ gender, tied: tiedContestants.filter(c => canonicalGender(c.contestant.sex) === gender) }))
                     .filter(group => group.tied.length > 0);
                   return (
                     <div className="mt-1">
                       {tiedByGender.map(({ gender, tied }) => (
-                        <div key={gender}>{GENDER_GROUP_LABELS[gender].replace(" Contestants", "")} contestants tied at rank {tied[0].rank}</div>
+                        <div key={gender}>{genderGroupLabel(gender).replace(" Contestants", "")} contestants tied at rank {tied[0].rank}</div>
                       ))}
                     </div>
                   );
@@ -416,7 +420,7 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
         {event.separateGenders ? (
           // Render contestants grouped by gender
           <div className="space-y-4">
-            {GENDER_ORDER.map(key => ({ key, label: GENDER_GROUP_LABELS[key], group: contestants.filter(c => genderKey(c.contestant.sex) === key) }))
+            {genderGroupsFor(contestants.map(c => c.contestant.sex), event.genderOrder, event.genders).map(key => ({ key, label: genderGroupLabel(key), group: contestants.filter(c => genderKey(c.contestant.sex) === key) }))
               .filter(({ group }) => group.length > 0)
               .map(({ key, label, group }) => (
                 <div key={key}>

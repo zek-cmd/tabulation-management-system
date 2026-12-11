@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { getApiUrl } from "@/lib/api";
 import { storedPhases } from "@/lib/phases";
 import { useRealtimeData } from "@/lib/useRealtimeData";
-import { genderKey, GENDER_GROUP_LABELS, GENDER_ORDER } from "@/lib/gender";
+import { genderGroupLabel, genderGroupsFor, genderKey } from "@/lib/gender";
 import { assignmentsByPenalty, describePenalties, penaltyPointsFor, type PenaltyEntry } from "@/lib/penalty";
 import { computeFinalScore, rankByNetScore } from "@/lib/finalScore";
 import { awardsForPhase, contestantAwardBonus, type SpecialAwardRow } from "@/lib/specialAwards";
@@ -39,6 +39,8 @@ interface FinalRankTableProps {
   phase?: string;
   eventSettings?: {
     separateGenders: boolean;
+    genderOrder?: string;
+    genders?: unknown;
     finalistsCount: number;
     currentPhase: string;
     hasTwoPhases: boolean;
@@ -236,7 +238,7 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
   if (eventSettings?.separateGenders) {
     // Separate rankings by gender (Male, Female, Mix, then unset/other)
     genderRankings = new Map();
-    for (const key of GENDER_ORDER) {
+    for (const key of genderGroupsFor(eligibleContestants.map(c => c.sex), eventSettings?.genderOrder, eventSettings?.genders)) {
       const groupContestants = eligibleContestants.filter(c => genderKey(c.sex) === key);
       const groupScores = filteredScores.filter(s => groupContestants.some(gc => gc.id === s.contestantId));
       genderRankings.set(key, calculateRankings(groupContestants, groupScores, judges, criteria));
@@ -356,10 +358,10 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
     <div>
       {eventSettings?.separateGenders ? (
         <>
-          {GENDER_ORDER.map(key => {
+          {genderGroupsFor(eligibleContestants.map(c => c.sex), eventSettings?.genderOrder, eventSettings?.genders).map(key => {
             const rows = genderRankings?.get(key);
             if (!rows || rows.length === 0) return null;
-            return <React.Fragment key={key}>{renderRankingTable(rows, GENDER_GROUP_LABELS[key])}</React.Fragment>;
+            return <React.Fragment key={key}>{renderRankingTable(rows, genderGroupLabel(key))}</React.Fragment>;
           })}
         </>
       ) : (

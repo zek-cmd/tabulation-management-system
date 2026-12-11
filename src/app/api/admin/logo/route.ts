@@ -2,24 +2,42 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { promises as fs } from "fs";
 import path from "path";
+import crypto from "crypto";
 
-const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
-const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "image/x-icon"];
+const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
-function extensionFor(fileName: string, mimeType: string) {
-  const ext = path.extname(fileName).toLowerCase();
-  if (ext && ext.length <= 5) return ext;
-  switch (mimeType) {
-    case "image/png":
-      return ".png";
-    case "image/jpeg":
-      return ".jpg";
-    case "image/webp":
-      return ".webp";
-    case "image/svg+xml":
-      return ".svg";
-    default:
-      return ".ico";
+// What the browser may have picked. Some Windows picks report no type or
+// "application/octet-stream", so the file extension is trusted as well.
+const EXT_TO_MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".gif": "image/gif",
+};
+
+function resolveExt(fileName: string, mimeType: string): string | null {
+  const ext = path.extname(fileName).toLowerCase().replace(".", "");
+  if (ext === "jfif") return ".jpg";
+  if (EXT_TO_MIME[`.${ext}`] && ["", "application/octet-stream"].includes(mimeType)) {
+    return `.${ext}`;
+  }
+  if (EXT_TO_MIME[`.${ext}`] && mimeType.startsWith("image/")) {
+    return `.${ext}`;
+  }
+  const byMime = Object.entries(EXT_TO_MIME).find(([, mime]) => mime === mimeType);
+  return byMime ? byMime[0] : null;
+}
+
+async function removeStoredLogo(logoUrl?: string | null) {
+  if (!logoUrl || !logoUrl.startsWith("/uploads/")) return;
+  const fileName = path.basename(logoUrl.split("?")[0]);
+  try {
+    await fs.unlink(path.join(process.cwd(), "public", "uploads", fileName));
+  } catch {
+    // file already gone, nothing to clean up
   }
 }
 
@@ -47,11 +65,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid eventId" }, { status: 400 });
   }
 
-  if (!ALLOWED_TYPES.includes(file.type)) {
-    return NextResponse.json({ error: "Use a PNG, JPG, WEBP, SVG or ICO image" }, { status: 400 });
+  const ext = resolveExt(file.name, file.type || "");
+  if (!ext) {
+    return NextResponse.json({ error: "Use a PNG, JPG, WEBP, SVG, GIF or ICO image" }, { status: 400 });
+  }
+  if (file.size === 0) {
+    return NextResponse.json({ error: "That file is empty" }, { status: 400 });
   }
   if (file.size > MAX_BYTES) {
-    return NextResponse.json({ error: "Logo must be 2 MB or smaller" }, { status: 400 });
+    return NextResponse.json({ error: "Logo must be 5 MB or smaller" }, { status: 400 });
   }
 
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { id: true, logoUrl: true } });
@@ -59,8 +81,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
   }
 
-  const ext = extensionFor(file.name, file.type);
-  const fileName = `event-${eventId}-logo${ext}`;
+  // A fresh name on every upload. Reusing one name made browsers (and the
+  // server's static cache) keep showing the previous logo, so a new upload
+  // looked like it had not been read at all.
+  const stamp = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+  const fileName = `event-${eventId}-logo-${stamp}${ext}`;
   const uploadDir = path.join(process.cwd(), "public", "uploads");
   const filePath = path.join(uploadDir, fileName);
   const publicUrl = `/uploads/${fileName}`;
@@ -74,6 +99,11 @@ export async function POST(req: NextRequest) {
     data: { logoUrl: publicUrl },
     select: { id: true, logoUrl: true },
   });
+
+  // The previous logo file is no longer referenced; clean it up.
+  if (event.logoUrl && event.logoUrl !== publicUrl) {
+    await removeStoredLogo(event.logoUrl);
+  }
 
   return NextResponse.json(updated);
 }
@@ -95,15 +125,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
   }
 
-  if (event.logoUrl && event.logoUrl.startsWith("/uploads/")) {
-    const fileName = path.basename(event.logoUrl);
-    const filePath = path.join(process.cwd(), "public", "uploads", fileName);
-    try {
-      await fs.unlink(filePath);
-    } catch {
-      // file already gone, nothing to clean up
-    }
-  }
+  await removeStoredLogo(event.logoUrl);
 
   const updated = await prisma.event.update({
     where: { id: eventId },

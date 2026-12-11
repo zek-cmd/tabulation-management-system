@@ -1,5 +1,5 @@
 import React from "react";
-import { GENDER_GROUP_LABELS, GENDER_ORDER, genderKey } from "@/lib/gender";
+import { genderGroupLabel, genderGroupsFor, genderKey } from "@/lib/gender";
 
 interface Contestant {
   contestantId: number;
@@ -14,6 +14,8 @@ interface CategoryRankTableProps {
   contestants: Contestant[];
   eventSettings?: {
     separateGenders: boolean;
+    genderOrder?: string;
+    genders?: unknown;
     finalistsCount: number;
     currentPhase: string;
     hasTwoPhases: boolean;
@@ -183,10 +185,10 @@ export function CategoryRankTable({ contestants, eventSettings }: CategoryRankTa
   if (eventSettings?.separateGenders) {
     return (
       <div>
-        {GENDER_ORDER.map(key => {
+        {genderGroupsFor(contestants.map(c => c.contestantSex), eventSettings?.genderOrder, eventSettings?.genders).map(key => {
           const group = contestants.filter(c => genderKey(c.contestantSex) === key);
           if (group.length === 0) return null;
-          return <React.Fragment key={key}>{renderRankingTable(group, GENDER_GROUP_LABELS[key])}</React.Fragment>;
+          return <React.Fragment key={key}>{renderRankingTable(group, genderGroupLabel(key))}</React.Fragment>;
         })}
       </div>
     );

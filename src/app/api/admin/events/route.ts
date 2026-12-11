@@ -4,12 +4,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyListChanged } from "@/lib/realtimeNotify";
 
-import { normalizeGenderOrder } from "@/lib/gender";
+import { normalizeGenderOrder, normalizeGenders } from "@/lib/gender";
 import { normalizePhasesInput, resolveCurrentPhase } from "@/lib/phases";
 
 
 export async function POST(req: NextRequest) {
-  const { name, date, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, eventType } = await req.json();
+  const { name, date, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, genders, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, eventType } = await req.json();
   if (!name || !date) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
@@ -29,7 +29,8 @@ export async function POST(req: NextRequest) {
       eventType: eventType || 'PAGEANT',
       separateGenders: separateGenders || false,
       separateTalent: separateTalent || false,
-      genderOrder: normalizeGenderOrder(genderOrder),
+      genders: normalizeGenders(genders),
+      genderOrder: normalizeGenderOrder(genderOrder, genders),
       finalistsCount: finalistsCount ?? 0,
       tieBreakingStrategy: tieBreakingStrategy || 'INCLUDE_TIES',
       status: "ACTIVE"

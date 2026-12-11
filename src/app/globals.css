@@ -232,3 +232,22 @@
 .pulse-warning {
   animation: pulseWarning 2s ease-in-out infinite;
 }
+
+/* Heartbeat for unseen-message badges: two quick thumps, then a rest, so a
+   judge or admin notices a new message without it flashing forever. */
+@keyframes heartbeat {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.35); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.35); }
+  70% { transform: scale(1); }
+}
+
+.animate-heartbeat {
+  animation: heartbeat 1.6s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-heartbeat { animation: none; }
+}
