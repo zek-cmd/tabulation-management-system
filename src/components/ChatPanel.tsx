@@ -33,7 +33,7 @@ type ThreadRow = {
   eventId: number | null;
   eventName: string | null;
   unread: number;
-  lastMessage: { body: string; authorRole: string; createdAt: string } | null;
+  lastMessage: { body: string; authorRole: string; createdAt: string; deliveredAt?: string | null; seenAt?: string | null } | null;
 };
 
 /** Messenger-style receipt under my own bubbles: one tick while only sent,
@@ -246,7 +246,10 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
     const handle = (data: { judgeId: number; role: string }) => {
       if (!data || Number(data.judgeId) !== id) return;
       if (data.role === "ADMIN" && !open) {
-        setUnread((n) => n + 1);
+        // Arrived on this device, but not read yet: fetching without markRead
+        // stamps it delivered (so the admin sees two grey ticks) while the
+        // badge still counts it, and opening the window later marks it seen.
+        load(false);
         return;
       }
       load(open);
@@ -510,6 +513,9 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
     // so the ticks change. This never grows the unread badge.
     const handleChatStatus = (data: { judgeId: number }) => {
       if (!data) return;
+      // Refresh the list too, so the ticks beside a judge's last message
+      // stay right even when that conversation is not open.
+      loadThreads();
       if (open && selected && Number(data.judgeId) === selected.judgeId) {
         loadConversation(selected.judgeId, true);
       }
@@ -722,6 +728,23 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
                           ? `${thread.lastMessage.authorRole === "ADMIN" ? "You: " : ""}${thread.lastMessage.body}`
                           : "No messages yet"}
                       </div>
+                      {thread.lastMessage?.authorRole === "ADMIN" && (
+                        <div className="mt-0.5 flex items-center gap-1 text-[10px]">
+                          {thread.lastMessage.seenAt ? (
+                            <span className="inline-flex items-center gap-0.5 font-semibold text-sky-600 dark:text-sky-300" title="Seen by the judge">
+                              <CheckCheck className="h-3 w-3" /> Seen
+                            </span>
+                          ) : thread.lastMessage.deliveredAt ? (
+                            <span className="inline-flex items-center gap-0.5 text-muted-foreground" title="Delivered to the judge">
+                              <CheckCheck className="h-3 w-3" /> Delivered
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 text-muted-foreground/80" title="Sent">
+                              <Check className="h-3 w-3" /> Sent
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {thread.eventName && (
                         <div className="mt-0.5 truncate text-[10px] uppercase tracking-wide text-muted-foreground/80">
                           {thread.eventName}

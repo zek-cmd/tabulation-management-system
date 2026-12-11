@@ -56,7 +56,13 @@ export async function GET(req: NextRequest) {
       eventName: thread.judge?.event?.name ?? null,
       unread: thread.adminUnread,
       lastMessage: last
-        ? { body: last.body, authorRole: last.authorRole, createdAt: last.createdAt.toISOString() }
+        ? {
+            body: last.body,
+            authorRole: last.authorRole,
+            createdAt: last.createdAt.toISOString(),
+            deliveredAt: last.deliveredAt ? last.deliveredAt.toISOString() : null,
+            seenAt: last.seenAt ? last.seenAt.toISOString() : null,
+          }
         : null,
     };
   });
