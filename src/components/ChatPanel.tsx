@@ -41,7 +41,7 @@ type ThreadRow = {
 function MessageStatus({ message }: { message: ChatMessage }) {
   if (message.seenAt) {
     return (
-      <span className="ml-1 inline-flex items-center gap-0.5 text-sky-300" title="Seen">
+      <span className="ml-1 inline-flex items-center gap-0.5 font-semibold text-sky-300 dark:text-sky-700" title="Seen">
         <CheckCheck className="h-3 w-3" /> Seen
       </span>
     );
