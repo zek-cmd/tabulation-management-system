@@ -122,11 +122,25 @@ npm start         # serves the build on port 3000 - no recompiling
 - Stop it with Ctrl+C, then run `npm start` again on event day - no rebuild needed
   unless the code changed.
 
+### Quieter log
+In production the server already prints very little, but you can hide the rest
+(request lines, socket chatter, database queries) with any of these:
+
+```bash
+npm run start:quiet       # shortcut for the line below
+npm start -- --quiet      # npm needs the extra -- to pass the flag on
+node server.js --prod --quiet
+```
+
+PowerShell equivalent: `$env:QUIET=1; npm start`
+The startup lines (the addresses to open) are always printed.
+
 ### Available Scripts
 - `npm run dev` - Development server with hot reload (recompiles pages on the fly)
 - `npm run dev:quiet` - Same, without the socket and request chatter
 - `npm run build` - Build the production bundle
 - `npm start` - Serve the built bundle (production mode, no recompiling)
+- `npm run start:quiet` - Same, with request, socket and query logging hidden
 - `npm run start:dev` - Serve in development mode (same as `npm run dev`)
 - `npm run lint` - Run ESLint
 - `npm run db:seed` - Seed database with sample data
