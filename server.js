@@ -330,6 +330,33 @@ app.prepare().then(() => {
       }
     }
 
+    // Handle a single contestant being reopened by the admin without clearing
+    // its scores (Raw Scores > that contestant's Unlock button). The judge
+    // screen uses this only to show a notice naming the contestant, since the
+    // score change itself already arrives as a plain data change.
+    if (req.url?.startsWith('/api/emit-contestant-unlock/') || req.url?.startsWith('/tabulation/api/emit-contestant-unlock/')) {
+      const cleanUrl = req.url.split('?')[0];
+      const urlParts = cleanUrl.split('/');
+      const isBasePath = cleanUrl.startsWith('/tabulation/');
+      const eventId = urlParts[isBasePath ? 4 : 3];
+      const judgeId = urlParts[isBasePath ? 5 : 4];
+      const contestantId = urlParts[isBasePath ? 6 : 5];
+
+      if (eventId && judgeId && contestantId) {
+        log(`Emitting contestant unlock from HTTP: eventId=${eventId}, judgeId=${judgeId}, contestantId=${contestantId}`);
+        io.to(`event-${eventId}`).emit('contestant-unlocked', {
+          eventId: parseInt(eventId),
+          judgeId: parseInt(judgeId),
+          contestantId: parseInt(contestantId),
+        });
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true }));
+      } else {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: 'Invalid parameters' }));
+      }
+    }
+
     // Handle a bulk clear of scores by the admin for one or more judges.
     // The judge screens use this to empty every box at once, so a cleared sheet
     // never keeps showing old numbers. Checked before the broader data-change

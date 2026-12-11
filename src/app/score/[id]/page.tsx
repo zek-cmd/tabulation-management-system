@@ -388,6 +388,28 @@ export default function JudgeScorePage() {
       );
     };
 
+    // The admin reopened ONE already-submitted contestant without clearing its
+    // scores, so that row is editable again. The judge is told which contestant
+    // it was, by number, so they know exactly what to revisit.
+    const handleContestantUnlocked = (data: {
+      eventId: number;
+      judgeId: number;
+      contestantId: number;
+    }) => {
+      if (!data) return;
+      if (judgeId && Number(judgeId) !== Number(data.judgeId)) return;
+      if (event?.id && Number(data.eventId) !== Number(event.id)) return;
+
+      const unlockedContestant = contestants.find(c => c.id === Number(data.contestantId));
+      const numberLabel = unlockedContestant ? `#${unlockedContestant.number}` : "";
+      toast.info(
+        numberLabel
+          ? `Admin has unlocked contestant ${numberLabel} for editing`
+          : "Admin has unlocked a contestant for editing",
+        { position: "bottom-center" }
+      );
+    };
+
     // The admin cleared every score for this judge in this phase: empty all boxes,
     // free every row and start the sheet over. Judges not named are left alone.
     const handleScoresCleared = (data: {
@@ -419,6 +441,7 @@ export default function JudgeScorePage() {
     socket.on('data-changed', handleDataChanged);
     socket.on('contestant-reset', handleContestantReset);
     socket.on('scores-cleared', handleScoresCleared);
+    socket.on('contestant-unlocked', handleContestantUnlocked);
 
     // Check if socket is already connected when we set up listeners
     if (socket.connected) {
@@ -436,6 +459,7 @@ export default function JudgeScorePage() {
       socket.off('data-changed', handleDataChanged);
       socket.off('contestant-reset', handleContestantReset);
       socket.off('scores-cleared', handleScoresCleared);
+      socket.off('contestant-unlocked', handleContestantUnlocked);
     };
   }, [event?.id, judgeId, handleConnect, handleDisconnect, handleConnecting, contestants]);
 

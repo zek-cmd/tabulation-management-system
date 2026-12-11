@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { notifyJudgeViews } from "@/lib/realtimeNotify";
+import { notifyContestantUnlocked, notifyJudgeViews } from "@/lib/realtimeNotify";
 
 // GET: which contestants a judge already submitted for one phase of an event.
 // The admin screen reads this to show which rows are locked.
@@ -48,8 +48,10 @@ export async function DELETE(req: NextRequest) {
         phase: phase,
       },
     });
-    // Tell the judge screen to reopen that row without a page refresh.
+    // Tell the judge screen to reopen that row without a page refresh, and to
+    // let the judge know which contestant is editable again.
     await notifyJudgeViews(req, Number(eventId), "scores");
+    await notifyContestantUnlocked(req, Number(eventId), Number(judgeId), Number(contestantId));
     return NextResponse.json({ success: true });
   } catch {
     return NextResponse.json({ error: "Failed to unlock contestant" }, { status: 500 });

@@ -53,6 +53,28 @@ export async function notifyListChanged(
   }
 }
 
+// Tells one judge's screen that the admin reopened one already-submitted
+// contestant. The scores are kept - only the lock is lifted - so the judge
+// needs a plain notice naming which contestant they may edit again.
+export async function notifyContestantUnlocked(
+  req: NextRequest | undefined,
+  eventId: number | string | null | undefined,
+  judgeId: number | string | null | undefined,
+  contestantId: number | string | null | undefined
+) {
+  if (!eventId || !judgeId || !contestantId) return;
+
+  const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "");
+  const url = `${resolveOrigin(req)}${basePath}/api/emit-contestant-unlock/${eventId}/${judgeId}/${contestantId}`;
+
+  try {
+    await fetch(url);
+  } catch (error) {
+    // A failed notice must never undo the unlock that already happened.
+    console.error("Failed to notify contestant unlock:", error);
+  }
+}
+
 export async function notifyJudgeViews(
   req: NextRequest | undefined,
   eventId: number | string | null | undefined,
