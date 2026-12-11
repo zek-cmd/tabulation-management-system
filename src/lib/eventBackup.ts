@@ -9,7 +9,7 @@
 // every contestant, judge, criterion, score, award and penalty at the new ids,
 // so restoring an old backup can never damage the event that is running now.
 
-import { Prisma } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { promises as fs } from "fs";
 import path from "path";
 
@@ -199,6 +199,13 @@ function parseSql(sql: string): ParsedStatement[] {
 
 // -------------------------------------------------------------------- Export
 
+// The raw query calls the importer needs. A transaction client and the plain
+// client both provide them, so either can be passed in.
+type RawClient = {
+  $executeRaw: (query: Prisma.Sql) => Promise<number>;
+  $queryRaw: (query: Prisma.Sql) => Promise<unknown>;
+};
+
 const LOGO_PREFIX = "-- LOGO:";
 
 export type EventBackup = {
@@ -208,7 +215,7 @@ export type EventBackup = {
 };
 
 export async function exportEventToSql(
-  prisma: Prisma.TransactionClient | any,
+  prisma: PrismaClient,
   eventId: number
 ): Promise<EventBackup> {
   const event = await prisma.event.findUnique({ where: { id: eventId } });
@@ -332,7 +339,7 @@ export type ImportResult = {
 // Inserts every row inside one transaction: a file that fails halfway leaves
 // the database exactly as it was, so a bad backup can never half-create events.
 export async function importEventFromSql(
-  prisma: any,
+  prisma: PrismaClient,
   sql: string
 ): Promise<ImportResult> {
   const statements = parseSql(sql);
@@ -364,7 +371,7 @@ export async function importEventFromSql(
     }
   }
 
-  return prisma.$transaction(async (tx: any) => {
+  return prisma.$transaction(async (tx) => {
     // Two events with the same name are confusing, so a restore says so.
     const existingSameName = await tx.event.count({
       where: { name: String(eventRow.row.name) },
@@ -480,7 +487,7 @@ export async function importEventFromSql(
 // values into the statement, so text coming out of a backup file can never be
 // run as SQL.
 async function insertRow(
-  tx: any,
+  tx: RawClient,
   table: string,
   row: Record<string, unknown>,
   idMap: Record<string, Map<number, number>>,

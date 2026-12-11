@@ -17,16 +17,51 @@ function getSharedSocket(): Socket {
   const isProduction = window.location.protocol === "https:";
   sharedSocket = io({
     path: "/tabulation/ws",
-    transports: ["polling"],
+    // WebSocket first: one open pipe instead of a long-poll that reconnects
+    // every few seconds and refetches the whole screen each time it comes back.
+    // Polling stays as the fallback for a locked-down network.
+    transports: ["websocket", "polling"],
+    upgrade: true,
     secure: isProduction,
     timeout: 20000,
     forceNew: false,
     reconnection: true,
     reconnectionDelay: 1500,
     reconnectionDelayMax: 5000,
-    upgrade: false,
   });
   return sharedSocket;
+}
+
+// Every screen that wants live updates registers here. One change can reach a
+// screen twice (the live message plus a reconnect), and a busy event room can
+// send several changes in the same instant. Instead of each of them pulling the
+// data again, the pull waits a moment and everything announced in that window
+// costs a single refetch.
+//
+// A change is told which event it belongs to, so a save in one event never makes
+// a screen watching a different event refetch.
+type Subscriber = { event: number | null; bump: () => void };
+const subscribers = new Set<Subscriber>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingEvents = new Set<number | null>();
+const COALESCE_MS = 120;
+
+function announce(event: number | null) {
+  pendingEvents.add(event);
+  if (flushTimer) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    const touched = pendingEvents;
+    pendingEvents = new Set<number | null>();
+    subscribers.forEach((sub) => {
+      // A screen watching one event hears only its own; a screen watching all
+      // events hears every change.
+      const wanted =
+        touched.has(null) ||
+        (sub.event === null ? touched.size > 0 : touched.has(sub.event));
+      if (wanted) sub.bump();
+    });
+  }, COALESCE_MS);
 }
 
 /**
@@ -53,8 +88,12 @@ export function useRealtimeData(eventId?: number | string | null) {
       if (!cancelled) setVersion((v) => v + 1);
     };
 
+    // Joining here means a burst anywhere on the page is folded into one pull.
+    const subscriber: Subscriber = { event: targetEvent, bump };
+    subscribers.add(subscriber);
+
     const startPolling = () => {
-      if (!pollTimer) pollTimer = setInterval(bump, 10000);
+      if (!pollTimer) pollTimer = setInterval(() => announce(targetEvent), 10000);
     };
 
     const stopPolling = () => {
@@ -71,12 +110,12 @@ export function useRealtimeData(eventId?: number | string | null) {
       // Admin screens need the judge's score updates, which are sent to the
       // event's room - so this socket joins the same room.
       if (targetEvent) socket?.emit("join-event", targetEvent);
-      bump();
+      announce(targetEvent);
     };
 
     const handleDataChanged = (data: { eventId: number; type: string }) => {
       if (!data) return;
-      if (targetEvent === null || Number(data.eventId) === targetEvent) bump();
+      if (targetEvent === null || Number(data.eventId) === targetEvent) announce(targetEvent);
     };
 
     const handleDisconnect = () => startPolling();
@@ -86,7 +125,7 @@ export function useRealtimeData(eventId?: number | string | null) {
     // so the raw score sheet shows empty boxes instead of the old ones.
     const handleContestantReset = (data: { eventId: number }) => {
       if (!data) return;
-      if (targetEvent === null || Number(data.eventId) === targetEvent) bump();
+      if (targetEvent === null || Number(data.eventId) === targetEvent) announce(targetEvent);
     };
 
     socket.on("connect", handleConnect);
@@ -100,6 +139,7 @@ export function useRealtimeData(eventId?: number | string | null) {
 
     return () => {
       cancelled = true;
+      subscribers.delete(subscriber);
       stopPolling();
       socket?.off("connect", handleConnect);
       socket?.off("data-changed", handleDataChanged);

@@ -105,18 +105,29 @@ npm run dev
 - Access at: `http://localhost:3000/tabulation`
 - WebSocket path: `/tabulation/ws`
 
-### Production Build
+### Production Build (no recompiling - the fast way for the real event)
+
+In development Next recompiles a page the first time you open it, which is why
+the first click on each screen feels slow. Build once, then serve the finished
+result - the pages are ready before anyone opens them.
+
 ```bash
-npm run build
-npm run start
+npm run build     # once, after any code change (takes a few minutes)
+npm start         # serves the build on port 3000 - no recompiling
 ```
-- Builds optimized production bundle
-- Starts production server
+
+- Access at: `http://localhost:3000/tabulation`
+- Same network addresses work on judges' phones.
+- `npm start` exits with a plain message if no build exists, so run `npm run build` first.
+- Stop it with Ctrl+C, then run `npm start` again on event day - no rebuild needed
+  unless the code changed.
 
 ### Available Scripts
-- `npm run dev` - Start development server
-- `npm run build` - Build production bundle
-- `npm run start` - Start production server
+- `npm run dev` - Development server with hot reload (recompiles pages on the fly)
+- `npm run dev:quiet` - Same, without the socket and request chatter
+- `npm run build` - Build the production bundle
+- `npm start` - Serve the built bundle (production mode, no recompiling)
+- `npm run start:dev` - Serve in development mode (same as `npm run dev`)
 - `npm run lint` - Run ESLint
 - `npm run db:seed` - Seed database with sample data
 

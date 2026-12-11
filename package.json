@@ -6,7 +6,9 @@
     "dev": "node server.js",
     "dev:quiet": "node server.js --quiet",
     "build": "next build --turbopack",
-    "start": "node server.js",
+    "start": "node server.js --prod",
+    "start:dev": "node server.js",
+    "start:prod": "node server.js --prod",
     "lint": "eslint",
     "db:seed": "tsx prisma/seed.ts"
   },

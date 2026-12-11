@@ -1,5 +1,31 @@
+const fs = require('fs');
+const nodePath = require('path');
+
+// ---------------------------------------------------------------------------
+// Build once, then serve that build (npm start)
+// In development Next recompiles a page the moment you open it, which is why a
+// first click feels slow. `npm run build` does all of that work up front, and
+// `node server.js --prod` (what `npm start` runs) serves the finished result
+// without recompiling anything. This has to be decided before the env file is
+// picked below, so the flag is read first.
+// ---------------------------------------------------------------------------
+const ARGV = process.argv.slice(2);
+if (
+  (ARGV.includes('--prod') || ARGV.includes('--production')) &&
+  !process.env.NODE_ENV
+) {
+  process.env.NODE_ENV = 'production';
+}
+
+// Each mode has its own env file. When that file is missing - a machine that
+// only has .env - fall back to .env instead of starting with no settings.
+const MODE_ENV = nodePath.join(
+  __dirname,
+  process.env.NODE_ENV === 'production' ? '.env.production' : '.env.development'
+);
 require('dotenv').config({
-  path: process.env.NODE_ENV === 'production' ? '.env.production' : '.env.development'
+  path: fs.existsSync(MODE_ENV) ? MODE_ENV : nodePath.join(__dirname, '.env'),
+  override: false,
 });
 const { createServer } = require('http');
 const next = require('next');
@@ -121,6 +147,14 @@ function say(...args) {
 }
 
 const dev = process.env.NODE_ENV !== 'production';
+
+// Served without a build, production mode has nothing to hand out.
+if (!dev && !fs.existsSync(nodePath.join(__dirname, '.next', 'BUILD_ID'))) {
+  console.error('> No production build found.');
+  console.error('> Run "npm run build" once, then "npm start".');
+  process.exit(1);
+}
+
 const app = next({ dev });
 const handle = app.getRequestHandler();
 

@@ -294,13 +294,17 @@ export default function JudgeScorePage() {
       if (!foundJudge) return;
       setJudge(foundJudge);
 
-      // Fetch the event for this judge
-      const eventRes = await fetch(getApiUrl(`/api/admin/events/active?eventId=${foundJudge.eventId}`));
+      // The event and the contestant list both need only the event id, so they
+      // are asked for at the same time instead of one after the other. Each
+      // round trip on a phone costs a noticeable wait.
+      const [eventRes, contestantsRes] = await Promise.all([
+        fetch(getApiUrl(`/api/admin/events/active?eventId=${foundJudge.eventId}`)),
+        fetch(getApiUrl(`/api/admin/contestants?eventId=${foundJudge.eventId}`)),
+      ]);
       const eventData = await eventRes.json();
       if (!eventData.length) return;
       setEvent(eventData[0]);
 
-      const contestantsRes = await fetch(getApiUrl(`/api/admin/contestants?eventId=${foundJudge.eventId}`));
       const allContestants = await contestantsRes.json();
       setContestants(allContestants);
 
@@ -327,13 +331,11 @@ export default function JudgeScorePage() {
   useEffect(() => {
     if (!event?.id || !judgeId) return;
 
-    console.log("Setting up socket for judge:", judgeId, "event:", event.id);
     const socket = connectJudgeSocket(Array.isArray(judgeId) ? judgeId[0] : judgeId);
     // Join now if ready; judgeSocket joins again after every reconnect.
     joinEventRoom(event.id);
 
     const handlePhaseChanged = (data: { currentPhase: string }) => {
-      console.log("Phase changed event received:", data);
       setEvent(prev => prev ? { ...prev, currentPhase: data.currentPhase } : null);
     };
 

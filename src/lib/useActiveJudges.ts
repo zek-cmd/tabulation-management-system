@@ -11,14 +11,14 @@ function getPresenceSocket(): Socket {
   const isProduction = typeof window !== "undefined" && window.location.protocol === "https:";
   presenceSocket = io({
     path: "/tabulation/ws",
-    transports: ["polling"],
+    transports: ["websocket", "polling"],
+    upgrade: true,
     secure: isProduction,
     timeout: 20000,
     forceNew: false,
     reconnection: true,
     reconnectionAttempts: 5,
     reconnectionDelay: 1000,
-    upgrade: false,
   });
   return presenceSocket;
 }
@@ -52,12 +52,7 @@ export function useActiveJudges(pollInterval = 5000, realTime = true) {
       // Setup WebSocket connection for real-time updates
       socket = getPresenceSocket();
 
-      socket.on("connect", () => {
-        console.log("Admin socket connected for judge status updates");
-      });
-
       socket.on("judges-status", (judgeIds: number[]) => {
-        console.log("Admin: Received real-time judge status update:", judgeIds);
         setActiveJudges(judgeIds);
       });
 
@@ -65,8 +60,7 @@ export function useActiveJudges(pollInterval = 5000, realTime = true) {
         console.error("Admin socket connection error:", error);
       });
 
-      socket.on("disconnect", (reason) => {
-        console.log("Admin socket disconnected:", reason);
+      socket.on("disconnect", () => {
         // Fall back to polling if socket disconnects
         if (!cancelled) {
           fetchActive();
@@ -79,7 +73,6 @@ export function useActiveJudges(pollInterval = 5000, realTime = true) {
       if (timer) clearTimeout(timer);
       if (socket) {
         socket.off("judges-status");
-        socket.off("connect");
         socket.off("connect_error");
         socket.off("disconnect");
         // The shared socket stays open for the other screens on this page.
