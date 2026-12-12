@@ -78,8 +78,8 @@ export default function JudgeScorePage() {
   const [adminEncodedTalentCriteria, setAdminEncodedTalentCriteria] = useState<Set<number>>(new Set());
   // Bumped whenever the admin changes contestants, judges or criteria
   const [dataVersion, setDataVersion] = useState(0);
-  // The weight guide shown while a judge is typing in a score box on a phone or
-  // tablet. It remembers where the focused box sits so the tip can float beside it.
+  // The weight guide shown while a judge is typing in a score box, on any
+  // device. It remembers where the focused box sits so the tip can float beside it.
   const [scoreTip, setScoreTip] = useState<{ subName: string; mainName: string; mainWeight: number; weight: number; min: number; x: number; y: number; below: boolean } | null>(null);
   const hideScoreTip = useCallback(() => setScoreTip(null), []);
   // True while the "Scores submitted" overlay with its countdown ring is showing
@@ -997,11 +997,11 @@ export default function JudgeScorePage() {
     }
   };
 
-  // Show the weight guide for the box the judge just tapped into (phones and
-  // tablets only, below the desktop breakpoint). The number it quotes is the
-  // same cap the box already enforces, plus the event's minimum when one is set.
+  // Show the weight guide for the box the judge just tapped or clicked into.
+  // The number it quotes is the same cap the box already enforces, plus the
+  // event's minimum when one is set. Shown on every device, not just phones.
   const showScoreTip = (e: FocusEvent<HTMLInputElement>, main: { name: string; totalWeight: number }, sub: SubCriteria) => {
-    if (typeof window === "undefined" || window.innerWidth >= 1024) return;
+    if (typeof window === "undefined") return;
     const rect = e.currentTarget.getBoundingClientRect();
     const tipWidth = 224;
     const cx = rect.left + rect.width / 2;
@@ -1112,21 +1112,21 @@ export default function JudgeScorePage() {
         </AlertDialogContent>
       </AlertDialog>
       <Card className="app-dense w-[96vw] sm:w-[90vw] max-w-[96vw] sm:max-w-[90vw] mx-auto p-1.5 sm:p-3 flex flex-col gap-1 shadow-xl overflow-x-auto h-[100dvh] sm:h-[95vh] text-[13px]">
-        <div className="flex flex-col gap-1 w-full sm:flex-row sm:items-start sm:justify-between">
-          <div className="order-2 sm:order-1 flex-1 min-w-0 text-left text-xs sm:text-sm text-muted-foreground font-medium truncate">
-            Judge: <span className="text-primary font-semibold">{judge?.name}</span>
-          </div>
-          <div className="order-1 sm:order-2 flex-1 flex justify-center">
-            <div className="text-center">
-              <h1 className="text-base sm:text-xl lg:text-2xl font-bold text-primary mb-0.5 leading-tight">
-                {event.name}
-              </h1>
+        <div className="flex flex-col gap-1.5 w-full lg:flex-row lg:items-start lg:justify-between">
+          <div className="order-1 w-full min-w-0 flex flex-col items-center text-center lg:flex-1 lg:items-start lg:text-left">
+            <h1 className="text-base sm:text-xl lg:text-2xl font-bold text-primary mb-0.5 leading-tight break-words">
+              {event.name}
+            </h1>
+            {isMultiPhase(event) && (
               <div className="text-[11px] sm:text-xs text-muted-foreground">
-                {isMultiPhase(event) && <>Current Phase: {phaseRoundLabel(phaseOptions(event), event.currentPhase)}</>}
+                Current Phase: {phaseRoundLabel(phaseOptions(event), event.currentPhase)}
               </div>
+            )}
+            <div className="text-xs sm:text-sm text-muted-foreground font-medium break-words">
+              Judge: <span className="text-primary font-semibold">{judge?.name}</span>
             </div>
           </div>
-          <div className="order-3 flex-1 flex justify-end items-center gap-2">
+          <div className="order-2 flex w-full items-center justify-center gap-2 lg:w-auto lg:flex-1 lg:justify-end">
             {/* Connection Status Indicator */}
             <div className="flex items-center gap-1 text-xs">
               <div 
