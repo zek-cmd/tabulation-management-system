@@ -112,6 +112,65 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* Admin pages use one unified gray palette instead of the stark white/black
+   theme backgrounds: page, cards, headers, tabs and pop-ups are all shades
+   of the same gray, lighter or darker by layer. Applied via .admin-gray on
+   the admin page roots; the body:has() rules carry the same values to
+   dialogs, sheets and menus, which render in portals at the body. Printable
+   sheets keep their own paper look (.print-sheet) and are not admin-gray. */
+.admin-gray {
+  --background: oklch(0.955 0 0);
+  --card: oklch(0.975 0 0);
+  --popover: oklch(0.975 0 0);
+  --secondary: oklch(0.92 0 0);
+  --muted: oklch(0.925 0 0);
+  --accent: oklch(0.92 0 0);
+  --border: oklch(0.85 0 0);
+  --input: oklch(0.85 0 0);
+  --sidebar: oklch(0.955 0 0);
+  --sidebar-accent: oklch(0.92 0 0);
+  --sidebar-border: oklch(0.85 0 0);
+}
+body:has(.admin-gray) {
+  --background: oklch(0.955 0 0);
+  --card: oklch(0.975 0 0);
+  --popover: oklch(0.975 0 0);
+  --secondary: oklch(0.92 0 0);
+  --muted: oklch(0.925 0 0);
+  --accent: oklch(0.92 0 0);
+  --border: oklch(0.85 0 0);
+  --input: oklch(0.85 0 0);
+  --sidebar: oklch(0.955 0 0);
+  --sidebar-accent: oklch(0.92 0 0);
+  --sidebar-border: oklch(0.85 0 0);
+}
+.dark .admin-gray {
+  --background: oklch(0.295 0 0);
+  --card: oklch(0.335 0 0);
+  --popover: oklch(0.335 0 0);
+  --secondary: oklch(0.38 0 0);
+  --muted: oklch(0.255 0 0);
+  --accent: oklch(0.38 0 0);
+  --border: oklch(1 0 0 / 16%);
+  --input: oklch(1 0 0 / 20%);
+  --sidebar: oklch(0.295 0 0);
+  --sidebar-accent: oklch(0.38 0 0);
+  --sidebar-border: oklch(1 0 0 / 16%);
+}
+.dark body:has(.admin-gray) {
+  --background: oklch(0.295 0 0);
+  --card: oklch(0.335 0 0);
+  --popover: oklch(0.335 0 0);
+  --secondary: oklch(0.38 0 0);
+  --muted: oklch(0.255 0 0);
+  --accent: oklch(0.38 0 0);
+  --border: oklch(1 0 0 / 16%);
+  --input: oklch(1 0 0 / 20%);
+  --sidebar: oklch(0.295 0 0);
+  --sidebar-accent: oklch(0.38 0 0);
+  --sidebar-border: oklch(1 0 0 / 16%);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

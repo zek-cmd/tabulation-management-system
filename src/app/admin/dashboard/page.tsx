@@ -624,7 +624,7 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-muted flex items-start justify-center p-1.5 sm:p-3 lg:p-4 h-[100dvh] sm:h-[90vh]">
+    <div className="admin-gray min-h-screen bg-muted flex items-start justify-center p-1.5 sm:p-3 lg:p-4 h-[100dvh] sm:h-[90vh]">
       {/* Main Content */}
       <div className="w-[96vw] sm:w-[90vw] max-w-[96vw] sm:max-w-[90vw] h-full flex flex-col">
         <Card className="app-dense h-full min-h-0 flex flex-col">

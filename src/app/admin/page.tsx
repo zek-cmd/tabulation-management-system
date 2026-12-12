@@ -29,7 +29,7 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted px-2 sm:px-4">
+    <div className="admin-gray flex min-h-screen items-center justify-center bg-muted px-2 sm:px-4">
       <Card className="w-full max-w-sm mx-auto">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

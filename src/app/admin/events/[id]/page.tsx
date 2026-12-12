@@ -366,18 +366,18 @@ export default function EventDetailsPage() {
 
   if (!event) {
     return (
-      <div className="min-h-screen bg-muted flex items-center justify-center">
+      <div className="admin-gray min-h-screen bg-muted flex items-center justify-center">
         <div className="text-center text-destructive">Event not found</div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-muted flex items-start justify-center p-1.5 sm:p-3 lg:p-4 h-[100dvh] sm:h-[90vh] overflow-x-hidden">
+    <div className="admin-gray min-h-screen bg-muted flex items-start justify-center p-1.5 sm:p-3 lg:p-4 h-[100dvh] sm:h-[90vh] overflow-x-hidden">
       {/* Main Content */}
       <div className="w-[96vw] sm:w-[90vw] max-w-[96vw] sm:max-w-[90vw] h-full flex flex-col">
         <Card className="app-dense h-full min-h-0 flex flex-col overflow-hidden gap-1.5 sm:gap-2">
-          <CardHeader className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-10 border-b flex-shrink-0 gap-0 px-2.5 sm:px-4 lg:px-6 py-3 sm:py-4">
+          <CardHeader className="sticky top-0 bg-muted/95 backdrop-blur supports-[backdrop-filter]:bg-muted/60 z-10 border-b flex-shrink-0 gap-0 px-2.5 sm:px-4 lg:px-6 py-3 sm:py-4">
             <div className="flex flex-wrap justify-between items-start gap-2">
               <div className="flex gap-2 min-w-0">
                 <Link href="/admin/dashboard">
