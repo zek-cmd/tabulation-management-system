@@ -30,7 +30,7 @@ require('dotenv').config({
 const { createServer } = require('http');
 const next = require('next');
 const socketIo = require('socket.io');
-const { setIoInstance } = require(__dirname + '/src/lib/socketUtils');
+const { setIoInstance, judgeSessions, pruneStaleJudgeSessions, getJudgeSession, claimJudgeSession, touchJudgeSession, releaseJudgeSession } = require(__dirname + '/src/lib/socketUtils');
 
 // ---------------------------------------------------------------------------
 // Quiet mode
@@ -174,8 +174,11 @@ function resolvePort(argv, env) {
   return env.PORT || 3000;
 }
 
-// In-memory map to track active judges
-const activeJudges = new Map();
+// In-memory map to track active judges. This IS the shared judge-session
+// registry (src/lib/socketUtils.js): server.js, the socket handlers and the
+// Next API routes all read the same map, so they agree on which device owns
+// a judge. Entry shape: { sessionId, socketId, lastSeen }.
+const activeJudges = judgeSessions;
 
 // Global reference to io instance for API routes
 let ioInstance = null;
@@ -219,16 +222,7 @@ app.prepare().then(() => {
   }
 
   function pruneStaleJudges() {
-    const now = Date.now();
-    let changed = false;
-    for (const [judgeId, entry] of activeJudges.entries()) {
-      if (now - entry.lastSeen > JUDGE_STALE_MS) {
-        log(`Presence: judge ${judgeId} heartbeat expired, marking offline`);
-        activeJudges.delete(judgeId);
-        changed = true;
-      }
-    }
-    return changed;
+    return pruneStaleJudgeSessions();
   }
 
   function emitJudgesStatus() {
@@ -236,23 +230,48 @@ app.prepare().then(() => {
     io.emit('judges-status', Array.from(activeJudges.keys()));
   }
 
-  // Record (or refresh) a judge as online. Emits only when the set changes,
-  // so a heartbeat every few seconds does not spam every admin screen.
-  function touchJudge(judgeId, socketId) {
-    const key = judgeKeyOf(judgeId);
-    if (!key) return;
-    const existing = activeJudges.get(key);
-    const wasOnline = !!existing && Date.now() - existing.lastSeen <= JUDGE_STALE_MS;
-    activeJudges.set(key, {
-      socketId: socketId || (existing && existing.socketId) || null,
-      lastSeen: Date.now(),
-    });
-    if (!wasOnline) emitJudgesStatus();
+  // A judge payload is either the bare id (older clients) or
+  // { judgeId, sessionId } from a client that takes part in the
+  // one-device-per-judge lock.
+  function parseJudgePayload(payload, fallbackKey) {
+    if (payload && typeof payload === 'object') {
+      return {
+        judgeId: judgeKeyOf(payload.judgeId ?? payload.id ?? fallbackKey),
+        sessionId: payload.sessionId ? String(payload.sessionId) : null,
+      };
+    }
+    return { judgeId: judgeKeyOf(payload ?? fallbackKey), sessionId: null };
   }
 
-  function removeJudge(judgeId) {
+  // The owning session id of an HTTP request, from ?sessionId= (sendBeacon
+  // friendly) or the x-judge-session header.
+  function sessionIdOf(req) {
+    try {
+      const fromQuery = new URL(req.url || '', 'http://localhost').searchParams.get('sessionId');
+      if (fromQuery) return fromQuery;
+    } catch { /* fall through to the header */ }
+    const fromHeader = req.headers['x-judge-session'];
+    return fromHeader ? String(fromHeader) : null;
+  }
+
+  // Record (or refresh) a judge as online. Emits only when the set changes,
+  // so a heartbeat every few seconds does not spam every admin screen.
+  // Returns { ok, conflict }: conflict means a DIFFERENT device already owns
+  // this judge, so the caller (the second device) must stop.
+  function touchJudge(judgeId, socketId, sessionId) {
     const key = judgeKeyOf(judgeId);
-    if (activeJudges.delete(key)) emitJudgesStatus();
+    if (!key) return { ok: false, conflict: false };
+    const wasOnline = !!getJudgeSession(key);
+    const result = touchJudgeSession(key, sessionId, socketId);
+    if (result.ok && !wasOnline) emitJudgesStatus();
+    return result;
+  }
+
+  // Go offline - but only for the owning session. The second device leaving
+  // must never free the first device's session and mark that judge offline.
+  function removeJudge(judgeId, sessionId) {
+    const key = judgeKeyOf(judgeId);
+    if (key && releaseJudgeSession(key, sessionId)) emitJudgesStatus();
   }
 
   // Set io instance in socket utils
@@ -270,10 +289,21 @@ app.prepare().then(() => {
     // The client sends the id as text (it comes from the page URL), while the
     // admin screens hold numbers - store it as a number so every list matches.
     socket.on('judge-online', (judgeId) => {
-      const judgeKey = judgeKeyOf(judgeId);
-      log('Judge online:', judgeKey, 'Socket:', socket.id);
+      const parsed = parseJudgePayload(judgeId, null);
+      const judgeKey = parsed.judgeId;
+      if (!judgeKey) return;
+      // One device per judge: if another device owns this judge, refuse
+      // this socket and tell it to leave. The first device keeps scoring.
+      const result = touchJudge(judgeKey, socket.id, parsed.sessionId);
+      if (!result.ok && result.conflict) {
+        log('Judge session conflict (second device refused):', judgeKey, 'Socket:', socket.id);
+        socket.emit('session-conflict', { judgeId: judgeKey });
+        socket.disconnect(true);
+        return;
+      }
       socket.data.judgeKey = judgeKey;
-      touchJudge(judgeKey, socket.id);
+      socket.data.sessionId = parsed.sessionId;
+      log('Judge online:', judgeKey, 'Socket:', socket.id);
       log('Active judges:', Array.from(activeJudges.keys()));
     });
 
@@ -288,18 +318,28 @@ app.prepare().then(() => {
     // the judge back if they had already been swept offline (e.g. after a
     // network drop longer than the stale window).
     socket.on('judge-heartbeat', (judgeId) => {
-      const judgeKey = judgeKeyOf(judgeId || socket.data.judgeKey);
+      const parsed = parseJudgePayload(judgeId, socket.data.judgeKey);
+      const judgeKey = parsed.judgeId;
       if (judgeKey) {
+        const sessionId = parsed.sessionId || socket.data.sessionId;
+        const result = touchJudge(judgeKey, socket.id, sessionId);
+        if (!result.ok && result.conflict) {
+          log('Judge heartbeat conflict (second device stopped):', judgeKey);
+          socket.emit('session-conflict', { judgeId: judgeKey });
+          socket.disconnect(true);
+          return;
+        }
         socket.data.judgeKey = judgeKey;
-        touchJudge(judgeKey, socket.id);
+        if (sessionId) socket.data.sessionId = sessionId;
       }
     });
 
     // The judge says goodbye (page closing, leaving the scoring screen, or
     // pressing Logout): go offline right now instead of waiting for expiry.
     socket.on('judge-offline', (judgeId) => {
-      log('Judge offline (client signal):', judgeId);
-      removeJudge(judgeId || socket.data.judgeKey);
+      const parsed = parseJudgePayload(judgeId, socket.data.judgeKey);
+      log('Judge offline (client signal):', parsed.judgeId);
+      removeJudge(parsed.judgeId, parsed.sessionId || socket.data.sessionId);
     });
 
     // Handle connection errors
@@ -358,26 +398,67 @@ app.prepare().then(() => {
       }));
     }
 
+    // Judge session claim: POST claim = "this device takes this judge",
+    // POST release = "this device is done". The first fresh claim wins;
+    // a claim from another device while the owner is heartbeating gets a
+    // 409, which is how the second device learns to leave for the menu.
+    // The session id rides in ?sessionId= or the x-judge-session header.
+    const claimMatch = req.url?.split('?')[0].match(/^\/(?:tabulation\/)?api\/judge-session\/([^/]+)\/(claim|release)\/?$/);
+    if (claimMatch && req.method === 'POST') {
+      const judgeId = decodeURIComponent(claimMatch[1]);
+      const sessionId = sessionIdOf(req);
+      res.setHeader('Content-Type', 'application/json');
+      if (claimMatch[2] === 'claim') {
+        const result = claimJudgeSession(judgeId, sessionId, null);
+        if (!result.ok && result.conflict) {
+          res.statusCode = 409;
+          log(`Session claim refused (judge ${judgeId} already active on another device)`);
+          res.end(JSON.stringify({ success: false, error: 'session-conflict', active: true }));
+        } else {
+          emitJudgesStatus();
+          res.end(JSON.stringify({ success: true, online: true, activeJudges: Array.from(activeJudges.keys()) }));
+        }
+      } else {
+        removeJudge(judgeId, sessionId);
+        res.end(JSON.stringify({ success: true, online: false }));
+      }
+    }
+
     // Judge presence poll: POST heartbeat = "still here", POST offline =
     // "page closed / left". This is the HTTP backup to the socket heartbeat,
     // and the page-close signal (sendBeacon) lands here when the socket is
     // already gone. Both work with or without the /tabulation prefix.
+    // A heartbeat carrying a session id that is NOT the owner's gets a 409,
+    // so a second device that is already on the scoring screen is stopped
+    // within one heartbeat instead of scoring alongside the first device.
     const presenceMatch = req.url?.split('?')[0].match(/^\/(?:tabulation\/)?api\/judge-presence\/([^/]+)\/(heartbeat|offline)\/?$/);
     if (presenceMatch && req.method === 'POST') {
       const judgeId = decodeURIComponent(presenceMatch[1]);
+      const sessionId = sessionIdOf(req);
+      res.setHeader('Content-Type', 'application/json');
       if (presenceMatch[2] === 'heartbeat') {
-        touchJudge(judgeId, null);
+        const result = touchJudge(judgeId, null, sessionId);
+        pruneStaleJudges();
+        if (!result.ok && result.conflict) {
+          res.statusCode = 409;
+          res.end(JSON.stringify({ success: false, error: 'session-conflict', online: false, activeJudges: Array.from(activeJudges.keys()) }));
+        } else {
+          res.end(JSON.stringify({
+            success: true,
+            online: true,
+            activeJudges: Array.from(activeJudges.keys()),
+          }));
+        }
       } else {
         log(`Presence: judge ${judgeId} signalled offline (page closed/left)`);
-        removeJudge(judgeId);
+        removeJudge(judgeId, sessionId);
+        pruneStaleJudges();
+        res.end(JSON.stringify({
+          success: true,
+          online: false,
+          activeJudges: Array.from(activeJudges.keys()),
+        }));
       }
-      pruneStaleJudges();
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({
-        success: true,
-        online: presenceMatch[2] === 'heartbeat',
-        activeJudges: Array.from(activeJudges.keys()),
-      }));
     }
 
     // Handle phase change emissions from API routes

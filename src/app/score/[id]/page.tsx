@@ -10,8 +10,9 @@ import "../score-shake.css";
 
 import { Fragment, useEffect, useState, useCallback, useRef, type FocusEvent } from "react";
 import { createPortal } from "react-dom";
-import { connectJudgeSocket, disconnectJudgeSocket, joinEventRoom, markJudgeOffline, reconnectJudgeSocket } from "@/lib/judgeSocket";
+import { connectJudgeSocket, disconnectJudgeSocket, joinEventRoom, markJudgeOffline, reconnectJudgeSocket, claimJudgeSession, getJudgeSessionId, JUDGE_SESSION_CONFLICT_EVENT } from "@/lib/judgeSocket";
 import { JudgeChatFab } from "@/components/ChatPanel";
+import { ScoreKeypad, hitsKeypadCloseGuard, type ScoreKeypadKey } from "@/components/ScoreKeypad";
 import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -82,6 +83,56 @@ export default function JudgeScorePage() {
   // device. It remembers where the focused box sits so the tip can float beside it.
   const [scoreTip, setScoreTip] = useState<{ subName: string; mainName: string; mainWeight: number; weight: number; min: number; x: number; y: number; below: boolean } | null>(null);
   const hideScoreTip = useCallback(() => setScoreTip(null), []);
+  // On touch devices (phones/tablets) a tapped score box opens the floating
+  // numeric keypad instead of the virtual keyboard. keypadTarget is the box
+  // being edited; showing the pad also means the weight tip moves into it.
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [keypadTarget, setKeypadTarget] = useState<{ contestantId: number; subCriteriaId: number; weight: number; subName: string; mainName: string; min: number } | null>(null);
+  const activeScoreInputRef = useRef<HTMLInputElement | null>(null);
+  // Just after the pad closes, a ghost of the closing tap can land on the box
+  // under the × and focus it (iOS) — ignore focus for this long so it cannot
+  // bring the pad straight back. A real tap after that works as usual.
+  const keypadSuppressUntilRef = useRef(0);
+  const keypadHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const mq = window.matchMedia("(pointer: coarse)");
+    const update = () => setIsTouchDevice(mq.matches || "ontouchstart" in window);
+    update();
+    mq.addEventListener?.("change", update);
+    return () => mq.removeEventListener?.("change", update);
+  }, []);
+  useEffect(() => {
+    const swallow = (ev: Event) => {
+      const e = ev as TouchEvent & MouseEvent;
+      const touch = e.changedTouches?.[0] ?? e.touches?.[0];
+      const x = touch?.clientX ?? e.clientX;
+      const y = touch?.clientY ?? e.clientY;
+      if (typeof x !== "number" || typeof y !== "number") return;
+      if (hitsKeypadCloseGuard(x, y)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    };
+    const opts: AddEventListenerOptions = { capture: true, passive: false };
+    const types = ["pointerdown", "touchstart", "touchend", "mousedown", "mouseup", "click"] as const;
+    types.forEach(type => window.addEventListener(type, swallow, opts));
+    return () => types.forEach(type => window.removeEventListener(type, swallow, opts));
+  }, []);
+  const cancelKeypadHide = useCallback(() => {
+    if (keypadHideTimerRef.current) clearTimeout(keypadHideTimerRef.current);
+    keypadHideTimerRef.current = null;
+  }, []);
+  // Hiding waits a beat: moving to the next box blurs this one first, and the
+  // next box's focus cancels the hide so the pad stays up for the new box.
+  const scheduleKeypadHide = useCallback(() => {
+    cancelKeypadHide();
+    keypadHideTimerRef.current = setTimeout(() => {
+      const active = document.activeElement as HTMLElement | null;
+      if (active && active.dataset?.scoreInput !== undefined) return;
+      setKeypadTarget(null);
+      activeScoreInputRef.current = null;
+    }, 200);
+  }, [cancelKeypadHide]);
   // True while the "Scores submitted" overlay with its countdown ring is showing
   const [showSubmittedOverlay, setShowSubmittedOverlay] = useState(false);
   // True while the "Are you sure?" dialog is open, waiting for the judge to press Yes
@@ -331,6 +382,38 @@ export default function JudgeScorePage() {
     // The socket is connected and cleaned up by the listener effect below,
     // so a data refresh here never knocks the judge out of the event room.
   }, [judgeId, determineFinalists, dataVersion]);
+
+  // One device per judge: claim this judge's single session for this tab.
+  // The first device to claim keeps scoring; a second device that claims
+  // the same judge (from the menu, by typing the address, or while this
+  // screen is already open) is refused by the server and signed out to
+  // the Tabulation System menu. The same refusal can also arrive later,
+  // mid-scoring, through the conflict event (heartbeat or socket).
+  useEffect(() => {
+    if (!judgeId) return;
+    const id = Array.isArray(judgeId) ? judgeId[0] : judgeId;
+    let cancelled = false;
+    let redirected = false;
+    const goHome = () => {
+      if (redirected) return;
+      redirected = true;
+      // The menu shows the explanation, because this page is about to go away.
+      try { sessionStorage.setItem("judge-session-kicked", "1"); } catch { /* storage blocked: the menu just opens quietly */ }
+      toast.error("This judge account is already active on another device. This device has been signed out.", { position: "bottom-center" });
+      const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+      window.location.href = basePath + "/";
+    };
+    const handleConflict = () => goHome();
+    window.addEventListener(JUDGE_SESSION_CONFLICT_EVENT, handleConflict);
+    (async () => {
+      const owned = await claimJudgeSession(id);
+      if (!cancelled && !owned) goHome();
+    })();
+    return () => {
+      cancelled = true;
+      window.removeEventListener(JUDGE_SESSION_CONFLICT_EVENT, handleConflict);
+    };
+  }, [judgeId]);
 
   // Join event room and listen for phase changes when event is loaded
   useEffect(() => {
@@ -856,9 +939,16 @@ export default function JudgeScorePage() {
     if (!contestant || !payload.length) return;
     setSubmitting(true);
     try {
+      // Prove this device owns this judge's session. The server refuses
+      // (409) submissions from a second device claiming the same judge,
+      // so a kicked-out device cannot keep submitting scores.
+      const sessionId = getJudgeSessionId(Array.isArray(judgeId) ? judgeId[0] : judgeId);
       const res = await fetch(getApiUrl("/api/score"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(sessionId ? { "x-judge-session": sessionId } : {}),
+        },
         body: JSON.stringify({
           judgeId,
           eventId: event?.id,
@@ -990,6 +1080,7 @@ export default function JudgeScorePage() {
 
   const handleScoreBlur = (contestantId: number, subCriteriaId: number, weight: number | null | undefined) => {
     hideScoreTip();
+    scheduleKeypadHide();
     const raw = scores[`${contestantId}_${subCriteriaId}`];
     if (isUnderMin(raw, weight)) {
       handleScoreChange(contestantId, subCriteriaId, "");
@@ -1000,7 +1091,20 @@ export default function JudgeScorePage() {
   // Show the weight guide for the box the judge just tapped or clicked into.
   // The number it quotes is the same cap the box already enforces, plus the
   // event's minimum when one is set. Shown on every device, not just phones.
-  const showScoreTip = (e: FocusEvent<HTMLInputElement>, main: { name: string; totalWeight: number }, sub: SubCriteria) => {
+  const showScoreTip = (e: FocusEvent<HTMLInputElement>, main: { name: string; totalWeight: number }, sub: SubCriteria, contestantId?: number) => {
+    if (Date.now() < keypadSuppressUntilRef.current && isTouchDevice) {
+      e.currentTarget.blur();
+      return;
+    }
+    activeScoreInputRef.current = e.currentTarget;
+    cancelKeypadHide();
+    if (isTouchDevice) {
+      // The floating keypad carries the same weight guide in its header.
+      if (contestantId !== undefined) {
+        setKeypadTarget({ contestantId, subCriteriaId: sub.id, weight: sub.weight, subName: sub.name, mainName: main.name, min: minScoreFor(sub.weight, event?.minScorePercent) });
+      }
+      return;
+    }
     if (typeof window === "undefined") return;
     const rect = e.currentTarget.getBoundingClientRect();
     const tipWidth = 224;
@@ -1028,6 +1132,60 @@ export default function JudgeScorePage() {
       const below2 = r.top < 120;
       setScoreTip(prev => (prev ? { ...prev, x: x2, y: below2 ? r.bottom + 8 : r.top - 8, below: below2 } : prev));
     }, 350);
+  };
+
+  // Keys pressed on the floating keypad edit the focused box's score. A key
+  // that would pass the criteria weight (or a second decimal point) is
+  // refused with a shake instead of clearing what was already typed.
+  const applyKeypadKey = (key: ScoreKeypadKey) => {
+    if (!keypadTarget) return;
+    const { contestantId, subCriteriaId, weight } = keypadTarget;
+    const current = scores[`${contestantId}_${subCriteriaId}`] || "";
+    let next: string;
+    if (key === "backspace") {
+      next = current.slice(0, -1);
+    } else if (key === ".") {
+      if (current.includes(".")) return;
+      next = current === "" ? "0." : `${current}.`;
+    } else {
+      if (current === "0") next = key;
+      else if (current.includes(".") && current.split(".")[1].length >= 2) return;
+      else next = current + key;
+    }
+    if (next !== "" && next !== "0." && !Number.isNaN(parseFloat(next)) && parseFloat(next) > weight) {
+      const el = activeScoreInputRef.current;
+      el?.classList.add("animate-shake");
+      navigator.vibrate?.(40);
+      setTimeout(() => el?.classList.remove("animate-shake"), 600);
+      return;
+    }
+    handleScoreChange(contestantId, subCriteriaId, next);
+  };
+
+  const closeKeypad = () => {
+    cancelKeypadHide();
+    keypadSuppressUntilRef.current = Date.now() + 800;
+    setKeypadTarget(null);
+    const el = activeScoreInputRef.current;
+    activeScoreInputRef.current = null;
+    el?.blur();
+  };
+
+  // The keypad's → key: focus the next enabled score box to the right (the
+  // next one in sheet order), scrolling it into view. Past the last box the
+  // pad closes, which also runs the usual leaving-the-box checks.
+  const focusNextScoreInput = () => {
+    const current = activeScoreInputRef.current;
+    if (!current) return;
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("[data-score-input]:not(:disabled)"));
+    const next = inputs[inputs.indexOf(current) + 1];
+    if (!next) {
+      closeKeypad();
+      return;
+    }
+    cancelKeypadHide();
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   };
 
   // Helper function to get current lock status
@@ -1285,13 +1443,17 @@ export default function JudgeScorePage() {
                                 className={["border-b-2 border-muted p-1 text-center", (mainIdx === 0 && subIdx === 0) ? "border-l-2 border-muted" : "", (mainIdx === mainGroups.length - 1 && subIdx === main.subCriterias.length - 1) ? "border-r-2 border-muted" : "", mainIdx !== 0 && subIdx === 0 ? "border-l-2 border-muted" : ""].join(" ")}
                               >
                                 <Input
-                                  type="number"
+                                  type={isTouchDevice ? "text" : "number"}
                                   min={0}
                                   max={sub.weight}
                                   step={0.01}
+                                  inputMode={isTouchDevice ? "none" : "decimal"}
+                                  readOnly={isTouchDevice}
+                                  autoComplete="off"
+                                  data-score-input=""
                                   className={`min-w-[3.25rem] sm:min-w-[4rem] w-full h-9 sm:h-8 px-1 py-0 text-xs text-center tabular-nums ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
                                   value={scores[`${contestant.id}_${sub.id}`] || ""}
-                                  onFocus={e => showScoreTip(e, main, sub)} onBlur={() => { hideScoreTip(); handleScoreBlur(contestant.id, sub.id, sub.weight); }}
+                                  onFocus={e => showScoreTip(e, main, sub, contestant.id)} onBlur={() => { hideScoreTip(); handleScoreBlur(contestant.id, sub.id, sub.weight); }}
                                   onChange={e => {
                                     const v = e.target.value;
                                     if (v && parseFloat(v) > sub.weight) {
@@ -1393,13 +1555,17 @@ export default function JudgeScorePage() {
                                 className={["border-b-2 border-muted p-1 text-center", (mainIdx === 0 && subIdx === 0) ? "border-l-2 border-muted" : "", (mainIdx === mainGroups.length - 1 && subIdx === main.subCriterias.length - 1) ? "border-r-2 border-muted" : "", mainIdx !== 0 && subIdx === 0 ? "border-l-2 border-muted" : ""].join(" ")}
                               >
                                 <Input
-                                  type="number"
+                                  type={isTouchDevice ? "text" : "number"}
                                   min={0}
                                   max={sub.weight}
                                   step={0.01}
+                                  inputMode={isTouchDevice ? "none" : "decimal"}
+                                  readOnly={isTouchDevice}
+                                  autoComplete="off"
+                                  data-score-input=""
                                   className={`min-w-[3.25rem] sm:min-w-[4rem] w-full h-9 sm:h-8 px-1 py-0 text-xs text-center tabular-nums ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
                                   value={scores[`${contestant.id}_${sub.id}`] || ""}
-                                  onFocus={e => showScoreTip(e, main, sub)} onBlur={() => { hideScoreTip(); handleScoreBlur(contestant.id, sub.id, sub.weight); }}
+                                  onFocus={e => showScoreTip(e, main, sub, contestant.id)} onBlur={() => { hideScoreTip(); handleScoreBlur(contestant.id, sub.id, sub.weight); }}
                                   onChange={e => {
                                     const v = e.target.value;
                                     if (v && parseFloat(v) > sub.weight) {
@@ -1453,6 +1619,18 @@ export default function JudgeScorePage() {
           </p>
         </form>
       </Card>
+      {isTouchDevice && keypadTarget && (
+        <ScoreKeypad
+          subName={keypadTarget.subName}
+          mainName={keypadTarget.mainName}
+          weight={keypadTarget.weight}
+          min={keypadTarget.min}
+          value={scores[`${keypadTarget.contestantId}_${keypadTarget.subCriteriaId}`] || ""}
+          onKey={applyKeypadKey}
+          onNext={focusNextScoreInput}
+          onClose={closeKeypad}
+        />
+      )}
       {scoreTip && createPortal(
         <div
           role="tooltip"

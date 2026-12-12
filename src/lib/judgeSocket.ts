@@ -9,6 +9,90 @@ let heartbeatInterval: ReturnType<typeof setInterval> | null = null;
 let currentJudgeId: number | string | null = null;
 let currentEventId: number | string | null = null;
 
+// ---------------------------------------------------------------------------
+// One device per judge (session lock)
+//
+// Every judge screen makes up its own session id and keeps it in this tab's
+// session storage, so reloading this tab keeps the same session while
+// another device, browser or tab gets a different one. The first device to
+// claim a judge owns it; when the server says "another device owns this
+// judge" (a refused claim, a refused heartbeat, or a 'session-conflict'
+// socket message), this module fires JUDGE_SESSION_CONFLICT_EVENT on the
+// window and the scoring screen turns that into a sign-out to the menu.
+// ---------------------------------------------------------------------------
+export const JUDGE_SESSION_CONFLICT_EVENT = "judge-session-conflict";
+
+let currentSessionId: string | null = null;
+let conflictNotified = false;
+
+export function getJudgeSessionId(judgeId?: number | string): string | null {
+  const id = judgeId ?? currentJudgeId;
+  if (id == null || typeof window === "undefined") return currentSessionId;
+  const key = `judge-session:${id}`;
+  try {
+    const existing = window.sessionStorage.getItem(key);
+    if (existing) {
+      currentSessionId = existing;
+      return existing;
+    }
+    const created =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+    window.sessionStorage.setItem(key, created);
+    currentSessionId = created;
+    return created;
+  } catch {
+    // Storage blocked (private mode): fall back to an in-memory id, which
+    // still identifies this tab for as long as it stays open.
+    if (!currentSessionId) currentSessionId = `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    return currentSessionId;
+  }
+}
+
+function judgePayload(judgeId?: number | string | null) {
+  const id = judgeId ?? currentJudgeId;
+  return { judgeId: id, sessionId: id == null ? null : getJudgeSessionId(id) };
+}
+
+function notifySessionConflict() {
+  stopHeartbeat();
+  if (socket) {
+    socket.disconnect();
+    socket = null;
+    handlersBound = false;
+  }
+  if (conflictNotified || typeof window === "undefined") return;
+  conflictNotified = true;
+  window.dispatchEvent(new CustomEvent(JUDGE_SESSION_CONFLICT_EVENT));
+}
+
+// Ask the server to give this device the judge's one session.
+// true  = this device owns the judge now (or the server could not be
+//         reached, in which case the heartbeat checks below still enforce
+//         the lock once the connection is back)
+// false = another device owns this judge: the caller must leave for the menu
+// The conflict event is fired as well, so a screen that only listens for
+// that event signs out the same way.
+export async function claimJudgeSession(judgeId: number | string): Promise<boolean> {
+  const sessionId = getJudgeSessionId(judgeId);
+  if (sessionId == null || typeof window === "undefined") return true;
+  try {
+    const res = await fetch(
+      getApiUrl(`/api/judge-session/${judgeId}/claim?sessionId=${encodeURIComponent(sessionId)}`),
+      { method: "POST", headers: { "x-judge-session": sessionId } }
+    );
+    if (res.status === 409) {
+      notifySessionConflict();
+      return false;
+    }
+    if (res.ok) conflictNotified = false;
+    return res.ok;
+  } catch {
+    return true;
+  }
+}
+
 // Listeners are attached once per socket, never again
 let handlersBound = false;
 
@@ -43,24 +127,37 @@ function rejoinEventRoom() {
 export function sendJudgePresenceHeartbeat(judgeId?: number | string) {
   const id = judgeId ?? currentJudgeId;
   if (id == null || typeof window === "undefined") return;
-  fetch(getApiUrl(`/api/judge-presence/${id}/heartbeat`), {
+  const sessionId = getJudgeSessionId(id);
+  fetch(getApiUrl(`/api/judge-presence/${id}/heartbeat?sessionId=${encodeURIComponent(sessionId ?? "")}`), {
     method: "POST",
+    headers: sessionId ? { "x-judge-session": sessionId } : undefined,
     keepalive: true,
-  }).catch(() => {
-    // Offline right now: the socket reconnect + next beats will recover us.
-  });
+  })
+    .then((res) => {
+      // 409 = another device owns this judge. Stop everything here; the
+      // scoring screen listens for the event and returns to the menu.
+      if (res.status === 409) notifySessionConflict();
+    })
+    .catch(() => {
+      // Offline right now: the socket reconnect + next beats will recover us.
+    });
 }
 
 // "I am leaving" signal, built for a closing page: sendBeacon delivers even
 // while the tab is going away, which a normal fetch often does not.
 export function markJudgeOffline(judgeId?: number | string) {
   const id = judgeId ?? currentJudgeId;
+  const sessionId = id == null ? null : getJudgeSessionId(id);
   stopHeartbeat();
   if (socket && socket.connected) {
-    socket.emit("judge-offline", id);
+    socket.emit("judge-offline", judgePayload(id));
   }
   if (id == null || typeof window === "undefined") return;
-  const url = getApiUrl(`/api/judge-presence/${id}/offline`);
+  // The session id in the URL tells the server this goodbye is from the
+  // owning device, so a second device closing its page cannot free (or
+  // kick) the first device's session.
+  const query = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : "";
+  const url = getApiUrl(`/api/judge-presence/${id}/offline${query}`);
   try {
     const sent = navigator.sendBeacon(
       url,
@@ -85,13 +182,13 @@ function startHeartbeat() {
 
   // Beat once right away, then on the timer.
   if (socket && socket.connected && currentJudgeId != null) {
-    socket.emit("judge-heartbeat", currentJudgeId);
+    socket.emit("judge-heartbeat", judgePayload());
   }
   sendJudgePresenceHeartbeat();
 
   heartbeatInterval = setInterval(() => {
     if (socket && socket.connected && currentJudgeId != null) {
-      socket.emit("judge-heartbeat", currentJudgeId);
+      socket.emit("judge-heartbeat", judgePayload());
     }
     // HTTP poll runs even while the socket is down, so a reconnecting judge
     // is not shown offline during the gap.
@@ -140,7 +237,7 @@ export function connectJudgeSocket(judgeId: number | string) {
 
   activeSocket.on("connect", () => {
     console.log("Judge socket connected:", currentJudgeId, "Transport:", activeSocket.io.engine.transport.name);
-    activeSocket.emit("judge-online", currentJudgeId);
+    activeSocket.emit("judge-online", judgePayload());
     // A reconnect creates a fresh connection on the server, so the room
     // membership is gone: join it again to keep receiving the admin's changes.
     rejoinEventRoom();
@@ -164,9 +261,16 @@ export function connectJudgeSocket(judgeId: number | string) {
     }
   });
 
+  // The server refused this device because another device owns this judge
+  // (it signed in first). Stop here and let the screen leave for the menu.
+  activeSocket.on("session-conflict", () => {
+    console.log("Judge session conflict: another device owns this judge session");
+    notifySessionConflict();
+  });
+
   activeSocket.on("reconnect", (attemptNumber) => {
     console.log("Judge socket reconnected after", attemptNumber, "attempts");
-    activeSocket.emit("judge-online", currentJudgeId);
+    activeSocket.emit("judge-online", judgePayload());
     rejoinEventRoom();
     startHeartbeat();
   });

@@ -4,6 +4,7 @@ import React from 'react';
 import { useRouter } from "next/navigation";
 import { getApiUrl } from "@/lib/api";
 import { useActiveJudges } from "@/lib/useActiveJudges";
+import { claimJudgeSession } from "@/lib/judgeSocket";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { useEffect, useRef, useState } from "react";
 import { io, Socket } from "socket.io-client";
@@ -37,6 +38,17 @@ export default function Home() {
 	const selectedJudgeRef = useRef("");
 	selectedEventRef.current = selectedEventId;
 	selectedJudgeRef.current = selectedJudge;
+
+	useEffect(() => {
+		// A judge screen sent this device back here because the same judge
+		// was already scoring on another device. Explain why, once.
+		try {
+			if (sessionStorage.getItem("judge-session-kicked") === "1") {
+				sessionStorage.removeItem("judge-session-kicked");
+				toast.error("This judge account is already active on another device. This device has been signed out.");
+			}
+		} catch { /* storage blocked: just show the menu */ }
+	}, []);
 
 	useEffect(() => {
 		async function loadActiveEvents() {
@@ -142,6 +154,15 @@ export default function Home() {
 		if (value) {
 			if (activeJudges.includes(value)) {
 				toast.error("This judge account is already active in another session.");
+				return;
+			}
+			// The menu list can be a few seconds stale, so the real gate is
+			// the server claim: the first device keeps the judge, and a
+			// second device is refused here instead of opening the sheet.
+			const owned = await claimJudgeSession(value);
+			if (!owned) {
+				setSelectedJudge("");
+				toast.error("This judge account is already active on another device.");
 				return;
 			}
 			router.push(`/score/${value}`);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
 import { minScoreFor, DEFAULT_MIN_SCORE_PERCENT } from "@/lib/scoreLimits";
+import { getJudgeSession } from "@/lib/socketUtils";
 
 // GET: Get all scores for a judge and event
 export async function GET(req: NextRequest) {
@@ -31,6 +32,18 @@ export async function POST(req: NextRequest) {
   const scorePhase = phase || "PRELIMINARY";
   if (!judgeId || !eventId || !Array.isArray(scores)) {
     return NextResponse.json({ error: "Missing or invalid data" }, { status: 400 });
+  }
+  // One device per judge: while a judge's session is owned by a device
+  // (it is heartbeating), submissions must carry that device's session
+  // id. A second device that somehow kept scoring gets a 409 here, so
+  // its scores never land. With no live owner (server restart, network
+  // gap) the submission is allowed and the heartbeat re-claims the judge.
+  const sessionOwner = getJudgeSession(Number(judgeId));
+  if (sessionOwner?.sessionId && sessionOwner.sessionId !== req.headers.get("x-judge-session")) {
+    return NextResponse.json(
+      { error: "This judge is already being scored from another device. This device has been signed out." },
+      { status: 409 }
+    );
   }
   if (contestantId && scores.some((s: { contestantId: number }) => Number(s.contestantId) !== Number(contestantId))) {
     return NextResponse.json(
