@@ -633,8 +633,9 @@ export default function AdminDashboard() {
               <CardTitle className="flex items-center gap-1.5 text-base sm:text-lg lg:text-xl">
                 <Gauge className="w-5 h-5 shrink-0" /> Dashboard
               </CardTitle>
-              <div className="flex gap-1.5 sm:gap-2 shrink-0">
+              <div className="flex gap-1.5 sm:gap-2 shrink-0 items-center">
                 <ThemeToggle />
+                <AdminChatFab />
                 <Sheet>
                   <SheetTrigger asChild>
                     <Button variant="outline" className="h-8 px-2 text-xs sm:h-9 sm:px-3 sm:text-sm">
@@ -1463,9 +1464,7 @@ export default function AdminDashboard() {
           </CardContent>
         </Card>
       </div>
-      {/* Any judge can reach the admin from here; the badge counts their unread replies. */}
-      <AdminChatFab />
-      {/* Bottom centre, so the toasts never sit on top of the chat button. */}
+      {/* Bottom centre, so toasts stay clear of the header chat button. */}
       <Toaster position="bottom-center" />
     </div>
   );

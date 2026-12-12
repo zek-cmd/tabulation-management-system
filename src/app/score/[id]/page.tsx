@@ -1115,6 +1115,9 @@ export default function JudgeScorePage() {
             <Button variant="outline" size="icon" className="h-8 w-8 shrink-0" onClick={toggleTheme}>
               {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </Button>
+            {judgeId && event?.id && (
+              <JudgeChatFab judgeId={Array.isArray(judgeId) ? judgeId[0] : judgeId} judgeName={judge?.name} eventId={event.id} />
+            )}
             <Button variant="outline" size="sm" className="h-8 px-2 text-xs sm:h-9 sm:px-4 sm:text-sm" onClick={handleLogout}>Logout</Button>
           </div>
         </div>
@@ -1411,10 +1414,6 @@ export default function JudgeScorePage() {
           </p>
         </form>
       </Card>
-      {/* The judge can ask the admin anything from here, without leaving the sheet. */}
-      {judgeId && event?.id && (
-        <JudgeChatFab judgeId={Array.isArray(judgeId) ? judgeId[0] : judgeId} judgeName={judge?.name} eventId={event.id} />
-      )}
     </div>
   );
 }

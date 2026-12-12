@@ -74,11 +74,12 @@ function bubbleTime(iso: string) {
   return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-/** The unseen messages on the badge. */
-function Badge({ count }: { count: number }) {
+/** The unseen messages: inline beside the header button's label, or floating
+ *  on the corner of the round button. */
+function Badge({ count, floating = false }: { count: number; floating?: boolean }) {
   if (count <= 0) return null;
   return (
-    <span className="animate-heartbeat absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white shadow">
+    <span className={floating ? "animate-heartbeat absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white shadow" : "animate-heartbeat inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white"}>
       {count > 99 ? "99+" : count}
     </span>
   );
@@ -93,7 +94,7 @@ function Badge({ count }: { count: number }) {
  * one tap would be counted as an outside click and the window would flip shut
  * and open again.
  */
-function useCloseOnOutsideClick(open: boolean, panelRef: React.RefObject<HTMLElement | null>, buttonRef: React.RefObject<HTMLElement | null>, close: () => void) {
+function useCloseOnOutsideClick(open: boolean, panelRef: React.RefObject<HTMLElement | null>, buttonRef: React.RefObject<HTMLElement | null>, close: () => void, extraButtonRef?: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
 
@@ -101,7 +102,7 @@ function useCloseOnOutsideClick(open: boolean, panelRef: React.RefObject<HTMLEle
       const target = event.target as Node | null;
       if (!target) return;
       const insidePanel = panelRef.current?.contains(target);
-      const onButton = buttonRef.current?.contains(target);
+      const onButton = buttonRef.current?.contains(target) || extraButtonRef?.current?.contains(target);
       // The confirm window for clearing a log sits above the panel, so a click
       // in it must not close the conversation.
       const inDialog = document.querySelector("[data-chat-confirm]")?.contains(target);
@@ -115,7 +116,7 @@ function useCloseOnOutsideClick(open: boolean, panelRef: React.RefObject<HTMLEle
       document.removeEventListener("mousedown", handle);
       document.removeEventListener("touchstart", handle);
     };
-  }, [open, panelRef, buttonRef, close]);
+  }, [open, panelRef, buttonRef, close, extraButtonRef]);
 }
 
 /** A small in-panel confirmation, so nothing is ever cleared by one wrong tap. */
@@ -168,9 +169,6 @@ type JudgeChatProps = {
 export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
   const id = Number(judgeId);
   const [open, setOpen] = useState(false);
-  // Phones/tablets can tuck the round button away so it never covers the
-  // scoring table; laptops always keep it (see the lg: classes below).
-  const [fabHidden, setFabHidden] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [unread, setUnread] = useState(0);
   const [text, setText] = useState("");
@@ -178,6 +176,7 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const headerButtonRef = useRef<HTMLButtonElement | null>(null);
 
   // A pointing hint above the button, shown once each time this sheet is loaded.
   // It is kept in memory only, so a page refresh always brings it back instead of
@@ -211,7 +210,7 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
   }, [open, hintDone, dismissHint]);
 
   const close = useCallback(() => setOpen(false), []);
-  useCloseOnOutsideClick(open, panelRef, buttonRef, close);
+  useCloseOnOutsideClick(open, panelRef, buttonRef, close, headerButtonRef);
 
   const load = useCallback(
     async (markRead: boolean) => {
@@ -318,9 +317,9 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
   };
 
   return (
-    <>
-      {showHint && !open && !fabHidden && (
-        <div className="fixed bottom-[9rem] right-5 z-[60] flex flex-col items-end lg:bottom-[5.5rem]">
+    <div className="relative inline-flex shrink-0">
+      {showHint && !open && (
+        <div className="fixed bottom-[5.5rem] right-5 z-[60] flex flex-col items-end">
           <button
             type="button"
             onClick={() => {
@@ -336,47 +335,38 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
       )}
 
       <button
+        ref={headerButtonRef}
+        type="button"
+        onClick={() => {
+          dismissHint();
+          setOpen((v) => !v);
+        }}
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium shadow-sm transition hover:bg-muted sm:h-9 sm:px-3 sm:text-sm"
+        aria-label="Chat with the admin"
+      >
+        {open ? <X className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+        <span>{open ? "Hide Chat" : "Show Chat"}</span>
+        <Badge count={unread} />
+      </button>
+
+      <button
         ref={buttonRef}
         type="button"
         onClick={() => {
           dismissHint();
           setOpen((v) => !v);
         }}
-        className={`${fabHidden ? "hidden lg:flex" : "flex"} fixed bottom-5 right-5 z-[60] h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95`}
+        className="fixed bottom-5 right-5 z-[60] flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95"
         aria-label="Chat with the admin"
       >
-        <Badge count={unread} />
+        <Badge count={unread} floating />
         {open ? <X className="h-6 w-6" /> : <MessageSquare className="h-6 w-6" />}
-      </button>
-
-      {/* Phones/tablets only: tuck the round button away, then bring it back
-          with the slim pill. On laptops this control never shows. */}
-      <button
-        type="button"
-        onClick={() => {
-          if (fabHidden) {
-            setFabHidden(false);
-          } else {
-            setOpen(false);
-            dismissHint();
-            setFabHidden(true);
-          }
-        }}
-        className={
-          fabHidden
-            ? "fixed bottom-5 right-5 z-[60] flex h-10 items-center gap-1.5 rounded-full border bg-card px-3.5 text-xs font-semibold shadow-lg lg:hidden"
-            : "fixed bottom-[5.5rem] right-5 z-[60] flex h-9 items-center rounded-full border bg-card/90 px-3 text-[11px] font-medium text-muted-foreground shadow lg:hidden"
-        }
-        aria-label={fabHidden ? "Show chat button" : "Hide chat button"}
-      >
-        {fabHidden ? <Badge count={unread} /> : null}
-        {fabHidden ? "Show Chat" : "Hide Chat"}
       </button>
 
       {open && (
         <div
           ref={panelRef}
-          className="fixed bottom-36 right-4 z-[60] flex h-[62vh] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl lg:bottom-24 lg:h-[70vh]"
+          className="fixed bottom-24 right-4 z-[60] flex h-[70vh] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
         >
           <div className="flex items-center gap-3 border-b bg-muted/50 px-4 py-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
@@ -439,7 +429,7 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -459,8 +449,6 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
   const pinned = Number.isFinite(pin) && pin > 0 ? pin : null;
 
   const [open, setOpen] = useState(false);
-  // Phones/tablets can tuck the round button away; laptops always keep it.
-  const [fabHidden, setFabHidden] = useState(false);
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [unreadTotal, setUnreadTotal] = useState(0);
   const [selected, setSelected] = useState<ThreadRow | null>(null);
@@ -475,9 +463,10 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const headerButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const close = useCallback(() => setOpen(false), []);
-  useCloseOnOutsideClick(open, panelRef, buttonRef, close);
+  useCloseOnOutsideClick(open, panelRef, buttonRef, close, headerButtonRef);
 
   const loadThreads = useCallback(async () => {
     try {
@@ -665,45 +654,34 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
   const clearAllLabel = pinned ? "this event's log" : "every active event's log";
 
   return (
-    <>
+    <div className="relative inline-flex shrink-0">
+      <button
+        ref={headerButtonRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium shadow-sm transition hover:bg-muted sm:h-9 sm:px-3 sm:text-sm"
+        aria-label="Judge messages"
+      >
+        {open ? <X className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+        <span>{open ? "Hide Chat" : "Show Chat"}</span>
+        <Badge count={unreadTotal} />
+      </button>
+
       <button
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`${fabHidden ? "hidden lg:flex" : "flex"} fixed bottom-5 right-5 z-[70] h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95`}
+        className="fixed bottom-5 right-5 z-[70] flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95"
         aria-label="Judge messages"
       >
-        <Badge count={unreadTotal} />
+        <Badge count={unreadTotal} floating />
         {open ? <X className="h-6 w-6" /> : <MessageSquare className="h-6 w-6" />}
-      </button>
-
-      {/* Phones/tablets only: tuck the round button away, then bring it back
-          with the slim pill. On laptops this control never shows. */}
-      <button
-        type="button"
-        onClick={() => {
-          if (fabHidden) {
-            setFabHidden(false);
-          } else {
-            setOpen(false);
-            setFabHidden(true);
-          }
-        }}
-        className={
-          fabHidden
-            ? "fixed bottom-5 right-5 z-[70] flex h-10 items-center gap-1.5 rounded-full border bg-card px-3.5 text-xs font-semibold shadow-lg lg:hidden"
-            : "fixed bottom-[5.5rem] right-5 z-[70] flex h-9 items-center rounded-full border bg-card/90 px-3 text-[11px] font-medium text-muted-foreground shadow lg:hidden"
-        }
-        aria-label={fabHidden ? "Show chat button" : "Hide chat button"}
-      >
-        {fabHidden ? <Badge count={unreadTotal} /> : null}
-        {fabHidden ? "Show Chat" : "Hide Chat"}
       </button>
 
       {open && (
         <div
           ref={panelRef}
-          className="fixed bottom-36 right-4 z-[70] flex h-[62vh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl lg:bottom-24 lg:h-[70vh]"
+          className="fixed bottom-24 right-4 z-[70] flex h-[70vh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
         >
           {!selected ? (
             <>
@@ -911,6 +889,6 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }

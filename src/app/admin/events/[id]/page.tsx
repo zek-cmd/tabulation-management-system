@@ -409,6 +409,7 @@ export default function EventDetailsPage() {
               </div>
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <ThemeToggle />
+                <AdminChatFab eventId={Array.isArray(id) ? id[0] : typeof id === "string" ? id : null} />
                 {isMultiPhase(event) && (
                   <div className="flex flex-col items-end gap-1">
                     <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
@@ -575,7 +576,6 @@ export default function EventDetailsPage() {
             </Dialog>
 
             <Toaster position="bottom-center" />
-            <AdminChatFab eventId={Array.isArray(id) ? id[0] : typeof id === "string" ? id : null} />
           </CardContent>
         </Card>
       </div>
