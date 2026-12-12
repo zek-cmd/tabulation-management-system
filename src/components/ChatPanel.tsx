@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { io, type Socket } from "socket.io-client";
 import { getApiUrl } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -119,6 +120,18 @@ function useCloseOnOutsideClick(open: boolean, panelRef: React.RefObject<HTMLEle
   }, [open, panelRef, buttonRef, close, extraButtonRef]);
 }
 
+/** True once mounted in the browser, so floating chat pieces can be portaled
+ * to the page body. A transformed ancestor (animated page wrappers) would
+ * otherwise become the anchor for `fixed` elements and pull the round
+ * button away from the bottom-right corner of the screen. */
+function usePortalReady() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setReady(true);
+  }, []);
+  return ready;
+}
+
 /** A small in-panel confirmation, so nothing is ever cleared by one wrong tap. */
 function ConfirmBar({
   text,
@@ -177,6 +190,16 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const headerButtonRef = useRef<HTMLButtonElement | null>(null);
+  // The header button shows/hides the round floating button (phones/tablets);
+  // on desktop the floating button always stays. Hiding it closes the panel.
+  const [fabVisible, setFabVisible] = useState(true);
+  const portalReady = usePortalReady();
+  const toggleFab = useCallback(() => {
+    setFabVisible((visible) => {
+      if (visible) setOpen(false);
+      return !visible;
+    });
+  }, []);
 
   // A pointing hint above the button, shown once each time this sheet is loaded.
   // It is kept in memory only, so a page refresh always brings it back instead of
@@ -318,7 +341,7 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
 
   return (
     <div className="relative inline-flex shrink-0">
-      {showHint && !open && (
+      {portalReady && showHint && !open && fabVisible && createPortal((
         <div className="fixed bottom-[5.5rem] right-5 z-[60] flex flex-col items-end">
           <button
             type="button"
@@ -332,23 +355,24 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
           </button>
           <div className="mr-6 h-2 w-2 -translate-y-1 rotate-45 border-b border-r bg-card" />
         </div>
-      )}
+      ), document.body)}
 
       <button
         ref={headerButtonRef}
         type="button"
         onClick={() => {
           dismissHint();
-          setOpen((v) => !v);
+          toggleFab();
         }}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium shadow-sm transition hover:bg-muted sm:h-9 sm:px-3 sm:text-sm"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium shadow-sm transition hover:bg-muted lg:hidden sm:h-9 sm:px-3 sm:text-sm"
         aria-label="Chat with the admin"
       >
-        {open ? <X className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
-        <span>{open ? "Hide Chat" : "Show Chat"}</span>
+        {fabVisible ? <X className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+        <span>{fabVisible ? "Hide Chat" : "Show Chat"}</span>
         <Badge count={unread} />
       </button>
 
+      {portalReady && createPortal(<>
       <button
         ref={buttonRef}
         type="button"
@@ -356,7 +380,7 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
           dismissHint();
           setOpen((v) => !v);
         }}
-        className="fixed bottom-5 right-5 z-[60] flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95"
+        className={`${fabVisible ? "flex" : "hidden lg:flex"} fixed bottom-5 right-5 z-[60] h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95`}
         aria-label="Chat with the admin"
       >
         <Badge count={unread} floating />
@@ -429,6 +453,7 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
           </div>
         </div>
       )}
+      </>, document.body)}
     </div>
   );
 }
@@ -464,6 +489,14 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const headerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [fabVisible, setFabVisible] = useState(true);
+  const portalReady = usePortalReady();
+  const toggleFab = useCallback(() => {
+    setFabVisible((visible) => {
+      if (visible) setOpen(false);
+      return !visible;
+    });
+  }, []);
 
   const close = useCallback(() => setOpen(false), []);
   useCloseOnOutsideClick(open, panelRef, buttonRef, close, headerButtonRef);
@@ -658,20 +691,21 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
       <button
         ref={headerButtonRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium shadow-sm transition hover:bg-muted sm:h-9 sm:px-3 sm:text-sm"
+        onClick={toggleFab}
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium shadow-sm transition hover:bg-muted lg:hidden sm:h-9 sm:px-3 sm:text-sm"
         aria-label="Judge messages"
       >
-        {open ? <X className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
-        <span>{open ? "Hide Chat" : "Show Chat"}</span>
+        {fabVisible ? <X className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+        <span>{fabVisible ? "Hide Chat" : "Show Chat"}</span>
         <Badge count={unreadTotal} />
       </button>
 
+      {portalReady && createPortal(<>
       <button
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="fixed bottom-5 right-5 z-[70] flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95"
+        className={`${fabVisible ? "flex" : "hidden lg:flex"} fixed bottom-5 right-5 z-[70] h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95`}
         aria-label="Judge messages"
       >
         <Badge count={unreadTotal} floating />
@@ -889,6 +923,7 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
           )}
         </div>
       )}
+      </>, document.body)}
     </div>
   );
 }
