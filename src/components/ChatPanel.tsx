@@ -168,6 +168,9 @@ type JudgeChatProps = {
 export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
   const id = Number(judgeId);
   const [open, setOpen] = useState(false);
+  // Phones/tablets can tuck the round button away so it never covers the
+  // scoring table; laptops always keep it (see the lg: classes below).
+  const [fabHidden, setFabHidden] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [unread, setUnread] = useState(0);
   const [text, setText] = useState("");
@@ -316,8 +319,8 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
 
   return (
     <>
-      {showHint && !open && (
-        <div className="fixed bottom-[5.5rem] right-5 z-[60] flex flex-col items-end">
+      {showHint && !open && !fabHidden && (
+        <div className="fixed bottom-[9rem] right-5 z-[60] flex flex-col items-end lg:bottom-[5.5rem]">
           <button
             type="button"
             onClick={() => {
@@ -339,17 +342,41 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
           dismissHint();
           setOpen((v) => !v);
         }}
-        className="fixed bottom-5 right-5 z-[60] flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95"
+        className={`${fabHidden ? "hidden lg:flex" : "flex"} fixed bottom-5 right-5 z-[60] h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95`}
         aria-label="Chat with the admin"
       >
         <Badge count={unread} />
         {open ? <X className="h-6 w-6" /> : <MessageSquare className="h-6 w-6" />}
       </button>
 
+      {/* Phones/tablets only: tuck the round button away, then bring it back
+          with the slim pill. On laptops this control never shows. */}
+      <button
+        type="button"
+        onClick={() => {
+          if (fabHidden) {
+            setFabHidden(false);
+          } else {
+            setOpen(false);
+            dismissHint();
+            setFabHidden(true);
+          }
+        }}
+        className={
+          fabHidden
+            ? "fixed bottom-5 right-5 z-[60] flex h-10 items-center gap-1.5 rounded-full border bg-card px-3.5 text-xs font-semibold shadow-lg lg:hidden"
+            : "fixed bottom-[5.5rem] right-5 z-[60] flex h-9 items-center rounded-full border bg-card/90 px-3 text-[11px] font-medium text-muted-foreground shadow lg:hidden"
+        }
+        aria-label={fabHidden ? "Show chat button" : "Hide chat button"}
+      >
+        {fabHidden ? <Badge count={unread} /> : null}
+        {fabHidden ? "Show Chat" : "Hide Chat"}
+      </button>
+
       {open && (
         <div
           ref={panelRef}
-          className="fixed bottom-24 right-4 z-[60] flex h-[70vh] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
+          className="fixed bottom-36 right-4 z-[60] flex h-[62vh] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl lg:bottom-24 lg:h-[70vh]"
         >
           <div className="flex items-center gap-3 border-b bg-muted/50 px-4 py-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
@@ -432,6 +459,8 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
   const pinned = Number.isFinite(pin) && pin > 0 ? pin : null;
 
   const [open, setOpen] = useState(false);
+  // Phones/tablets can tuck the round button away; laptops always keep it.
+  const [fabHidden, setFabHidden] = useState(false);
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [unreadTotal, setUnreadTotal] = useState(0);
   const [selected, setSelected] = useState<ThreadRow | null>(null);
@@ -641,17 +670,40 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="fixed bottom-5 right-5 z-[70] flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95"
+        className={`${fabHidden ? "hidden lg:flex" : "flex"} fixed bottom-5 right-5 z-[70] h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95`}
         aria-label="Judge messages"
       >
         <Badge count={unreadTotal} />
         {open ? <X className="h-6 w-6" /> : <MessageSquare className="h-6 w-6" />}
       </button>
 
+      {/* Phones/tablets only: tuck the round button away, then bring it back
+          with the slim pill. On laptops this control never shows. */}
+      <button
+        type="button"
+        onClick={() => {
+          if (fabHidden) {
+            setFabHidden(false);
+          } else {
+            setOpen(false);
+            setFabHidden(true);
+          }
+        }}
+        className={
+          fabHidden
+            ? "fixed bottom-5 right-5 z-[70] flex h-10 items-center gap-1.5 rounded-full border bg-card px-3.5 text-xs font-semibold shadow-lg lg:hidden"
+            : "fixed bottom-[5.5rem] right-5 z-[70] flex h-9 items-center rounded-full border bg-card/90 px-3 text-[11px] font-medium text-muted-foreground shadow lg:hidden"
+        }
+        aria-label={fabHidden ? "Show chat button" : "Hide chat button"}
+      >
+        {fabHidden ? <Badge count={unreadTotal} /> : null}
+        {fabHidden ? "Show Chat" : "Hide Chat"}
+      </button>
+
       {open && (
         <div
           ref={panelRef}
-          className="fixed bottom-24 right-4 z-[70] flex h-[70vh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
+          className="fixed bottom-36 right-4 z-[70] flex h-[62vh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl lg:bottom-24 lg:h-[70vh]"
         >
           {!selected ? (
             <>
