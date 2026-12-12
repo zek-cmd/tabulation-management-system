@@ -1072,17 +1072,17 @@ export default function JudgeScorePage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Card className="w-[90vw] max-w-[90vw] mx-auto p-2 sm:p-4 flex flex-col gap-1 shadow-xl overflow-x-auto h-[95vh]">
-        <div className="flex flex-col gap-2 w-full sm:flex-row sm:items-start sm:justify-between">
-          <div className="order-2 sm:order-1 flex-1 text-left text-sm sm:text-base text-muted-foreground font-medium">
+      <Card className="app-dense w-[96vw] sm:w-[90vw] max-w-[96vw] sm:max-w-[90vw] mx-auto p-1.5 sm:p-3 flex flex-col gap-1 shadow-xl overflow-x-auto h-[100dvh] sm:h-[95vh] text-[13px]">
+        <div className="flex flex-col gap-1 w-full sm:flex-row sm:items-start sm:justify-between">
+          <div className="order-2 sm:order-1 flex-1 min-w-0 text-left text-xs sm:text-sm text-muted-foreground font-medium truncate">
             Judge: <span className="text-primary font-semibold">{judge?.name}</span>
           </div>
           <div className="order-1 sm:order-2 flex-1 flex justify-center">
             <div className="text-center">
-              <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-primary mb-1 sm:mb-2 leading-tight">
+              <h1 className="text-base sm:text-xl lg:text-2xl font-bold text-primary mb-0.5 leading-tight">
                 {event.name}
               </h1>
-              <div className="text-sm text-muted-foreground">
+              <div className="text-[11px] sm:text-xs text-muted-foreground">
                 {isMultiPhase(event) && <>Current Phase: {phaseRoundLabel(phaseOptions(event), event.currentPhase)}</>}
               </div>
             </div>
@@ -1112,10 +1112,10 @@ export default function JudgeScorePage() {
                  'Offline'}
               </span>
             </div>
-            <Button variant="outline" size="icon" onClick={toggleTheme}>
+            <Button variant="outline" size="icon" className="h-8 w-8 shrink-0" onClick={toggleTheme}>
               {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
             </Button>
-            <Button variant="outline" size="sm" className="sm:h-9 sm:px-4" onClick={handleLogout}>Logout</Button>
+            <Button variant="outline" size="sm" className="h-8 px-2 text-xs sm:h-9 sm:px-4 sm:text-sm" onClick={handleLogout}>Logout</Button>
           </div>
         </div>
         {allSubmitted && (
@@ -1126,10 +1126,10 @@ export default function JudgeScorePage() {
           className="flex flex-col gap-2 flex-1 min-h-0"
         >
           <div className="flex-1 min-h-0 overflow-auto border rounded-md">
-            <table className="min-w-full border-separate" style={{ borderSpacing: 0 }}>
+            <table className="min-w-full border-separate text-xs" style={{ borderSpacing: 0 }}>
               <thead className="sticky top-0 bg-background z-10">
                 <tr>
-                  <th className="border-b-2 border-muted p-2 text-center align-bottom" rowSpan={2}>
+                  <th className="sticky left-0 z-20 bg-background shadow-[1px_0_0_0_var(--border)] border-b-2 border-muted px-1.5 py-1 sm:p-1.5 text-center align-bottom min-w-[7.5rem] sm:min-w-[10rem]" rowSpan={2}>
                     <div className="flex flex-col items-center gap-1">
                       <span>Contestant</span>
                       {/* Order of the rows. Number first, then name for equal numbers. */}
@@ -1161,15 +1161,15 @@ export default function JudgeScorePage() {
                     <th
                       key={main.id}
                       colSpan={main.subCriterias.length}
-                      className={["border-b-2 border-muted p-2 text-center align-bottom", mainIdx === 0 ? "border-l-2 border-muted" : "", mainIdx === mainGroups.length - 1 ? "border-r-2 border-muted" : "", mainIdx !== 0 ? "border-l-2 border-muted" : ""].join(" ")}
+                      className={["border-b-2 border-muted px-1.5 py-1 sm:p-1.5 text-center align-bottom", mainIdx === 0 ? "border-l-2 border-muted" : "", mainIdx === mainGroups.length - 1 ? "border-r-2 border-muted" : "", mainIdx !== 0 ? "border-l-2 border-muted" : ""].join(" ")}
                     >
                       <div className="font-semibold">{main.name}</div>
                       <div className="text-xs text-muted-foreground">({main.totalWeight}%)</div>
                     </th>
                   ))}
-                  <th className="border-b-2 border-muted p-2 text-center align-bottom" rowSpan={2}>Total Score</th>
-                  <th className="border-b-2 border-muted p-2 text-center align-bottom" rowSpan={2}>Weighted Score</th>
-                  <th className="border-b-2 border-muted p-2 text-center align-bottom" rowSpan={2}>Submit</th>
+                  <th className="border-b-2 border-muted px-1.5 py-1 sm:p-1.5 text-center align-bottom" rowSpan={2}>Total Score</th>
+                  <th className="border-b-2 border-muted px-1.5 py-1 sm:p-1.5 text-center align-bottom" rowSpan={2}>Weighted Score</th>
+                  <th className="border-b-2 border-muted px-1.5 py-1 sm:p-1.5 text-center align-bottom" rowSpan={2}>Submit</th>
                 </tr>
                 <tr>
                   {mainGroups.map((main, mainIdx) => (
@@ -1177,7 +1177,7 @@ export default function JudgeScorePage() {
                       {main.subCriterias.map((sub, subIdx) => (
                         <th
                           key={sub.id}
-                          className={["border-b-2 border-muted p-2 text-center font-normal", (mainIdx === 0 && subIdx === 0) ? "border-l-2 border-muted" : "", mainIdx !== 0 && subIdx === 0 ? "border-l-2 border-muted" : ""].join(" ")}
+                          className={["border-b-2 border-muted px-1.5 py-1 sm:p-1.5 text-center font-normal leading-tight", (mainIdx === 0 && subIdx === 0) ? "border-l-2 border-muted" : "", mainIdx !== 0 && subIdx === 0 ? "border-l-2 border-muted" : ""].join(" ")}
                         >
                           {sub.name}<br />
                           <span className="text-xs text-muted-foreground">({sub.weight}%)</span>
@@ -1230,10 +1230,10 @@ export default function JudgeScorePage() {
 
                       return (
                         <tr key={contestant.id} className={rowClass}>
-                          <td className="border-b-2 border-muted p-1 font-mono whitespace-nowrap text-xs text-center">
+                          <td className="sticky left-0 z-[5] bg-background shadow-[1px_0_0_0_var(--border)] border-b border-muted px-1.5 py-1 font-mono whitespace-nowrap text-xs text-center min-w-[7.5rem] sm:min-w-[10rem] max-w-[10rem] sm:max-w-[13rem]">
                             <div className="font-semibold">{event?.separateGenders && contestant.sex ? `${sexTag(contestant.sex)}-` : ''}#{contestant.number}</div>
-                            <div className="text-base leading-snug text-muted-foreground whitespace-normal">{contestant.name}</div>
-                            {contestant.grade && <div className="text-sm leading-snug text-muted-foreground/80 whitespace-normal italic">{contestant.grade}</div>}
+                            <div className="text-[13px] leading-tight font-medium text-foreground whitespace-normal">{contestant.name}</div>
+                            {contestant.grade && <div className="text-[11px] leading-tight text-muted-foreground/80 whitespace-normal italic">{contestant.grade}</div>}
                           </td>
                           {mainGroups.map((main, mainIdx) => (
                             <Fragment key={main.id}>
@@ -1247,7 +1247,7 @@ export default function JudgeScorePage() {
                                   min={0}
                                   max={sub.weight}
                                   step={0.01}
-                                  className={`w-full h-8 px-1 py-0 text-xs text-center ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
+                                  className={`min-w-[3.25rem] sm:min-w-[4rem] w-full h-9 sm:h-8 px-1 py-0 text-xs text-center tabular-nums ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
                                   value={scores[`${contestant.id}_${sub.id}`] || ""}
                                   onBlur={() => handleScoreBlur(contestant.id, sub.id, sub.weight)}
                                   onChange={e => {
@@ -1269,9 +1269,9 @@ export default function JudgeScorePage() {
                             ))}
                             </Fragment>
                           ))}
-                          <td className="border-b-2 border-muted p-1 text-center font-bold text-xs">{total.toFixed(2)}</td>
-                          <td className="border-b-2 border-muted p-1 text-center font-bold text-xs text-primary">{weightedTotal(contestant.id).toFixed(2)}</td>
-                          <td className="border-b-2 border-muted p-1 text-center whitespace-nowrap">
+                          <td className="border-b border-muted px-1.5 py-1 text-center font-bold text-xs tabular-nums">{total.toFixed(2)}</td>
+                          <td className="border-b border-muted px-1.5 py-1 text-center font-bold text-xs text-primary tabular-nums">{weightedTotal(contestant.id).toFixed(2)}</td>
+                          <td className="border-b border-muted px-1.5 py-1 text-center whitespace-nowrap">
                             {submittedIds.has(contestant.id) ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-600">
                                 <CheckCircle2 className="w-3.5 h-3.5" /> Submitted
@@ -1315,7 +1315,7 @@ export default function JudgeScorePage() {
                       <tr key={`header-${gender}`} className="bg-muted/50">
                         <td
                           colSpan={1 + mainGroups.reduce((sum, main) => sum + main.subCriterias.length, 0) + 3}
-                          className="border-b-2 border-muted p-3 text-center font-bold text-sm"
+                          className="border-b border-muted px-1.5 py-1 text-center font-bold text-sm"
                         >
                           {genderLabels(gender)}
                         </td>
@@ -1338,10 +1338,10 @@ export default function JudgeScorePage() {
 
                       rows.push(
                         <tr key={contestant.id} className={rowClass}>
-                          <td className="border-b-2 border-muted p-1 font-mono whitespace-nowrap text-xs text-center">
+                          <td className="sticky left-0 z-[5] bg-background shadow-[1px_0_0_0_var(--border)] border-b border-muted px-1.5 py-1 font-mono whitespace-nowrap text-xs text-center min-w-[7.5rem] sm:min-w-[10rem] max-w-[10rem] sm:max-w-[13rem]">
                             <div className="font-semibold">{event?.separateGenders && contestant.sex ? `${sexTag(contestant.sex)}-` : ''}#{contestant.number}</div>
-                            <div className="text-base leading-snug text-muted-foreground whitespace-normal">{contestant.name}</div>
-                            {contestant.grade && <div className="text-sm leading-snug text-muted-foreground/80 whitespace-normal italic">{contestant.grade}</div>}
+                            <div className="text-[13px] leading-tight font-medium text-foreground whitespace-normal">{contestant.name}</div>
+                            {contestant.grade && <div className="text-[11px] leading-tight text-muted-foreground/80 whitespace-normal italic">{contestant.grade}</div>}
                           </td>
                           {mainGroups.map((main, mainIdx) => (
                             <Fragment key={main.id}>
@@ -1355,7 +1355,7 @@ export default function JudgeScorePage() {
                                   min={0}
                                   max={sub.weight}
                                   step={0.01}
-                                  className={`w-full h-8 px-1 py-0 text-xs text-center ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
+                                  className={`min-w-[3.25rem] sm:min-w-[4rem] w-full h-9 sm:h-8 px-1 py-0 text-xs text-center tabular-nums ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
                                   value={scores[`${contestant.id}_${sub.id}`] || ""}
                                   onBlur={() => handleScoreBlur(contestant.id, sub.id, sub.weight)}
                                   onChange={e => {
@@ -1377,9 +1377,9 @@ export default function JudgeScorePage() {
                             ))}
                             </Fragment>
                           ))}
-                          <td className="border-b-2 border-muted p-1 text-center font-bold text-xs">{total.toFixed(2)}</td>
-                          <td className="border-b-2 border-muted p-1 text-center font-bold text-xs text-primary">{weightedTotal(contestant.id).toFixed(2)}</td>
-                          <td className="border-b-2 border-muted p-1 text-center whitespace-nowrap">
+                          <td className="border-b border-muted px-1.5 py-1 text-center font-bold text-xs tabular-nums">{total.toFixed(2)}</td>
+                          <td className="border-b border-muted px-1.5 py-1 text-center font-bold text-xs text-primary tabular-nums">{weightedTotal(contestant.id).toFixed(2)}</td>
+                          <td className="border-b border-muted px-1.5 py-1 text-center whitespace-nowrap">
                             {submittedIds.has(contestant.id) ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-600">
                                 <CheckCircle2 className="w-3.5 h-3.5" /> Submitted

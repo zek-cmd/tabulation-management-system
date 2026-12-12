@@ -251,3 +251,13 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-heartbeat { animation: none; }
 }
+
+/* Dense app tables on phones/tablets (skill: 12-14px, hairline rows, tight
+   cells). Scoped to .app-dense containers so printable sheets are untouched;
+   descendant selectors (0,1,1) beat Tailwind cell padding utilities (0,1,0). */
+@media (max-width: 767px) {
+  .app-dense table { font-size: 12px; line-height: 1.35; }
+  .app-dense th { padding: 6px 6px; font-size: 11px; letter-spacing: .02em; }
+  .app-dense td { padding: 4px 6px; }
+  .app-dense input, .app-dense select, .app-dense textarea { font-size: 16px; } /* stops iOS zoom on focus; table inputs opt back via text-xs utility being overridden only below 12px */
+}

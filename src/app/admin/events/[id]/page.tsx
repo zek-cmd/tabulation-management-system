@@ -373,11 +373,11 @@ export default function EventDetailsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-muted flex items-start justify-center p-2 sm:p-4 h-[90vh] overflow-x-hidden">
+    <div className="min-h-screen bg-muted flex items-start justify-center p-1.5 sm:p-3 lg:p-4 h-[100dvh] sm:h-[90vh] overflow-x-hidden">
       {/* Main Content */}
-      <div className="w-[90vw] max-w-[90vw] h-full flex flex-col">
-        <Card className="h-full min-h-0 flex flex-col overflow-hidden gap-2">
-          <CardHeader className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-10 border-b flex-shrink-0 gap-0 px-3 sm:px-6">
+      <div className="w-[96vw] sm:w-[90vw] max-w-[96vw] sm:max-w-[90vw] h-full flex flex-col">
+        <Card className="app-dense h-full min-h-0 flex flex-col overflow-hidden gap-1.5 sm:gap-2">
+          <CardHeader className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-10 border-b flex-shrink-0 gap-0 px-2.5 sm:px-4 lg:px-6 py-3 sm:py-4">
             <div className="flex flex-wrap justify-between items-start gap-2">
               <div className="flex gap-2 min-w-0">
                 <Link href="/admin/dashboard">
@@ -446,26 +446,26 @@ export default function EventDetailsPage() {
               </div>
             </div>
           </CardHeader>
-          <CardContent className="flex-1 flex flex-col min-h-0 px-2 sm:px-6">
+          <CardContent className="flex-1 flex flex-col min-h-0 px-1.5 sm:px-4 lg:px-6 pb-2 sm:pb-4">
             {/* Tabs for different sections - Sticky */}
             <Tabs defaultValue="contestants" className="w-full flex-1 flex flex-col min-h-0">
             <div className="overflow-x-auto sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-20">
-              <TabsList className="flex w-max min-w-full gap-1 px-1 h-auto py-1">
-                <TabsTrigger value="contestants" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
+              <TabsList className="flex w-max min-w-full gap-0.5 sm:gap-1 px-0.5 sm:px-1 h-auto py-1">
+                <TabsTrigger value="contestants" className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 text-[11px] sm:text-sm whitespace-nowrap">
                   <Users className="w-4 h-4" />
                   Contestants
                 </TabsTrigger>
-                <TabsTrigger value="judges" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
+                <TabsTrigger value="judges" className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 text-[11px] sm:text-sm whitespace-nowrap">
                   <UserCheck className="w-4 h-4" />
                   Judges
                 </TabsTrigger>
-                <TabsTrigger value="criteria" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
+                <TabsTrigger value="criteria" className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 text-[11px] sm:text-sm whitespace-nowrap">
                   <ListChecks className="w-4 h-4" />
                   Criteria
                 </TabsTrigger>
                 <TabsTrigger 
                   value="scores" 
-                  className={`flex items-center gap-2 ${
+                  className={`flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 text-[11px] sm:text-sm whitespace-nowrap ${
                     hasUnresolvedTies && event.currentPhase === storedPhases(event)[0]?.id 
                       ? 'pulse-warning' 
                       : ''
@@ -477,15 +477,15 @@ export default function EventDetailsPage() {
                     <span className="ml-1 text-amber-600">⚠️</span>
                   )}
                 </TabsTrigger>
-                <TabsTrigger value="results" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
+                <TabsTrigger value="results" className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 text-[11px] sm:text-sm whitespace-nowrap">
                   <Medal className="w-4 h-4" />
                   Results
                 </TabsTrigger>
-                <TabsTrigger value="awards" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
+                <TabsTrigger value="awards" className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 text-[11px] sm:text-sm whitespace-nowrap">
                   <Trophy className="w-4 h-4" />
                   Special Awards
                 </TabsTrigger>
-                <TabsTrigger value="penalties" className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm whitespace-nowrap">
+                <TabsTrigger value="penalties" className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 text-[11px] sm:text-sm whitespace-nowrap">
                   <AlertTriangle className="w-4 h-4" />
                   Penalty
                 </TabsTrigger>

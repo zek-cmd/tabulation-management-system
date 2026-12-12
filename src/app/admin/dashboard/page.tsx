@@ -624,20 +624,20 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-muted flex items-start justify-center p-2 sm:p-4 h-[90vh]">
+    <div className="min-h-screen bg-muted flex items-start justify-center p-1.5 sm:p-3 lg:p-4 h-[100dvh] sm:h-[90vh]">
       {/* Main Content */}
-      <div className="w-[90vw] max-w-[90vw] h-full flex flex-col">
-        <Card className="h-full min-h-0 flex flex-col">
-          <CardHeader className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-10 border-b flex-shrink-0 flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-center sm:gap-0 px-3 sm:px-6">
+      <div className="w-[96vw] sm:w-[90vw] max-w-[96vw] sm:max-w-[90vw] h-full flex flex-col">
+        <Card className="app-dense h-full min-h-0 flex flex-col">
+          <CardHeader className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-10 border-b flex-shrink-0 flex flex-col gap-1.5 sm:flex-row sm:justify-between sm:items-center sm:gap-0 px-2.5 sm:px-4 lg:px-6 py-3 sm:py-4">
             <div className="flex items-center justify-between gap-2 w-full">
-              <CardTitle className="flex items-center gap-2 text-lg sm:text-xl">
+              <CardTitle className="flex items-center gap-1.5 text-base sm:text-lg lg:text-xl">
                 <Gauge className="w-5 h-5 shrink-0" /> Dashboard
               </CardTitle>
               <div className="flex gap-1.5 sm:gap-2 shrink-0">
                 <ThemeToggle />
                 <Sheet>
                   <SheetTrigger asChild>
-                    <Button variant="outline">
+                    <Button variant="outline" className="h-8 px-2 text-xs sm:h-9 sm:px-3 sm:text-sm">
                       <Users className="w-4 h-4" />
                       <span className="hidden md:inline">Users</span>
                     </Button>
@@ -917,7 +917,7 @@ export default function AdminDashboard() {
                   </SheetContent>
                 </Sheet>
                 {/* Import: reads a backup file back in as a brand new event. */}
-                <Button variant="outline" onClick={() => importInputRef.current?.click()} disabled={importing}>
+                <Button variant="outline" className="h-8 px-2 text-xs sm:h-9 sm:px-3 sm:text-sm" onClick={() => importInputRef.current?.click()} disabled={importing}>
                   <Upload className="w-4 h-4" />
                   <span className="hidden md:inline">{importing ? "Importing..." : "Import Backup"}</span>
                 </Button>
@@ -930,7 +930,7 @@ export default function AdminDashboard() {
                 />
                 <Dialog open={open} onOpenChange={setOpen}>
                   <DialogTrigger asChild>
-                    <Button variant="default">
+                    <Button variant="default" className="h-8 px-2 text-xs sm:h-9 sm:px-3 sm:text-sm">
                       <Plus className="w-4 h-4" /> <span className="hidden md:inline">New Event</span>
                     </Button>
                   </DialogTrigger>
@@ -1122,13 +1122,13 @@ export default function AdminDashboard() {
             </div>
             </div>
           </CardHeader>
-          <CardContent className="overflow-y-auto h-[calc(90vh-180px)]">
+          <CardContent className="flex-1 min-h-0 overflow-y-auto px-2.5 sm:px-4 lg:px-6 pb-3 pt-1.5 sm:pt-2">
             <Tabs value={dashboardTab} onValueChange={setDashboardTab} className="h-full flex flex-col">
             <TabsContent value="events" className="h-full min-h-0">
             {loading ? (
               <div className="text-center py-8">Loading events...</div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
                 {events.length === 0 ? (
                   <div className="col-span-2 text-center text-muted-foreground py-8">No events found.</div>
                 ) : (
