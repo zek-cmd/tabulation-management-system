@@ -8,7 +8,8 @@ import { compareByNumberThenName, compareContestantNames } from "@/lib/contestan
 
 import "../score-shake.css";
 
-import { Fragment, useEffect, useState, useCallback, useRef } from "react";
+import { Fragment, useEffect, useState, useCallback, useRef, type FocusEvent } from "react";
+import { createPortal } from "react-dom";
 import { connectJudgeSocket, disconnectJudgeSocket, joinEventRoom, markJudgeOffline, reconnectJudgeSocket } from "@/lib/judgeSocket";
 import { JudgeChatFab } from "@/components/ChatPanel";
 import { useParams } from "next/navigation";
@@ -77,6 +78,10 @@ export default function JudgeScorePage() {
   const [adminEncodedTalentCriteria, setAdminEncodedTalentCriteria] = useState<Set<number>>(new Set());
   // Bumped whenever the admin changes contestants, judges or criteria
   const [dataVersion, setDataVersion] = useState(0);
+  // The weight guide shown while a judge is typing in a score box on a phone or
+  // tablet. It remembers where the focused box sits so the tip can float beside it.
+  const [scoreTip, setScoreTip] = useState<{ subName: string; mainName: string; mainWeight: number; weight: number; min: number; x: number; y: number; below: boolean } | null>(null);
+  const hideScoreTip = useCallback(() => setScoreTip(null), []);
   // True while the "Scores submitted" overlay with its countdown ring is showing
   const [showSubmittedOverlay, setShowSubmittedOverlay] = useState(false);
   // True while the "Are you sure?" dialog is open, waiting for the judge to press Yes
@@ -984,11 +989,45 @@ export default function JudgeScorePage() {
   };
 
   const handleScoreBlur = (contestantId: number, subCriteriaId: number, weight: number | null | undefined) => {
+    hideScoreTip();
     const raw = scores[`${contestantId}_${subCriteriaId}`];
     if (isUnderMin(raw, weight)) {
       handleScoreChange(contestantId, subCriteriaId, "");
       toast.error(`Minimum for this criteria is ${minScoreFor(weight, event?.minScorePercent).toFixed(2)} (${event?.minScorePercent ?? DEFAULT_MIN_SCORE_PERCENT}% of ${weight}%)`, { position: "bottom-center" });
     }
+  };
+
+  // Show the weight guide for the box the judge just tapped into (phones and
+  // tablets only, below the desktop breakpoint). The number it quotes is the
+  // same cap the box already enforces, plus the event's minimum when one is set.
+  const showScoreTip = (e: FocusEvent<HTMLInputElement>, main: { name: string; totalWeight: number }, sub: SubCriteria) => {
+    if (typeof window === "undefined" || window.innerWidth >= 1024) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const tipWidth = 224;
+    const cx = rect.left + rect.width / 2;
+    const x = Math.min(Math.max(cx, tipWidth / 2 + 8), window.innerWidth - tipWidth / 2 - 8);
+    const below = rect.top < 120;
+    setScoreTip({
+      subName: sub.name,
+      mainName: main.name,
+      mainWeight: main.totalWeight,
+      weight: sub.weight,
+      min: minScoreFor(sub.weight, event?.minScorePercent),
+      x,
+      y: below ? rect.bottom + 8 : rect.top - 8,
+      below,
+    });
+    // Opening the phone keyboard can shift the box, so re-place the tip once
+    // the layout has settled, as long as this box is still the focused one.
+    const target = e.currentTarget;
+    setTimeout(() => {
+      if (document.activeElement !== target) return;
+      const r = target.getBoundingClientRect();
+      const cx2 = r.left + r.width / 2;
+      const x2 = Math.min(Math.max(cx2, tipWidth / 2 + 8), window.innerWidth - tipWidth / 2 - 8);
+      const below2 = r.top < 120;
+      setScoreTip(prev => (prev ? { ...prev, x: x2, y: below2 ? r.bottom + 8 : r.top - 8, below: below2 } : prev));
+    }, 350);
   };
 
   // Helper function to get current lock status
@@ -1252,7 +1291,7 @@ export default function JudgeScorePage() {
                                   step={0.01}
                                   className={`min-w-[3.25rem] sm:min-w-[4rem] w-full h-9 sm:h-8 px-1 py-0 text-xs text-center tabular-nums ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
                                   value={scores[`${contestant.id}_${sub.id}`] || ""}
-                                  onBlur={() => handleScoreBlur(contestant.id, sub.id, sub.weight)}
+                                  onFocus={e => showScoreTip(e, main, sub)} onBlur={() => { hideScoreTip(); handleScoreBlur(contestant.id, sub.id, sub.weight); }}
                                   onChange={e => {
                                     const v = e.target.value;
                                     if (v && parseFloat(v) > sub.weight) {
@@ -1360,7 +1399,7 @@ export default function JudgeScorePage() {
                                   step={0.01}
                                   className={`min-w-[3.25rem] sm:min-w-[4rem] w-full h-9 sm:h-8 px-1 py-0 text-xs text-center tabular-nums ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
                                   value={scores[`${contestant.id}_${sub.id}`] || ""}
-                                  onBlur={() => handleScoreBlur(contestant.id, sub.id, sub.weight)}
+                                  onFocus={e => showScoreTip(e, main, sub)} onBlur={() => { hideScoreTip(); handleScoreBlur(contestant.id, sub.id, sub.weight); }}
                                   onChange={e => {
                                     const v = e.target.value;
                                     if (v && parseFloat(v) > sub.weight) {
@@ -1414,6 +1453,22 @@ export default function JudgeScorePage() {
           </p>
         </form>
       </Card>
+      {scoreTip && createPortal(
+        <div
+          role="tooltip"
+          className="pointer-events-none fixed z-[90] w-56 max-w-[calc(100vw-1rem)] rounded-lg border border-border bg-popover px-3 py-2 text-center text-popover-foreground shadow-lg"
+          style={{ left: scoreTip.x, top: scoreTip.y, transform: `translate(-50%, ${scoreTip.below ? "0" : "-100%"})` }}
+        >
+          <div className="text-xs font-semibold">{scoreTip.subName}</div>
+          <div className="text-[11px] leading-tight text-muted-foreground">
+            Enter <span className="font-semibold text-foreground tabular-nums">0 – {scoreTip.weight}</span> points ({scoreTip.weight}%)
+            {scoreTip.min > 0 && <> · min <span className="font-semibold text-foreground tabular-nums">{scoreTip.min.toFixed(2)}</span></>}
+          </div>
+          <div className="text-[10px] leading-tight text-muted-foreground">Part of {scoreTip.mainName} ({scoreTip.mainWeight}%)</div>
+          <div className={`absolute left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 border-border bg-popover ${scoreTip.below ? "-top-1 border-t border-l" : "-bottom-1 border-b border-r"}`} />
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
