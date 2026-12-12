@@ -629,11 +629,11 @@ export default function AdminDashboard() {
       <div className="w-[96vw] sm:w-[90vw] max-w-[96vw] sm:max-w-[90vw] h-full flex flex-col">
         <Card className="app-dense h-full min-h-0 flex flex-col">
           <CardHeader className="sticky top-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-10 border-b flex-shrink-0 flex flex-col gap-1.5 sm:flex-row sm:justify-between sm:items-center sm:gap-0 px-2.5 sm:px-4 lg:px-6 py-3 sm:py-4">
-            <div className="flex items-center justify-between gap-2 w-full">
-              <CardTitle className="flex items-center gap-1.5 text-base sm:text-lg lg:text-xl">
-                <Gauge className="w-5 h-5 shrink-0" /> Dashboard
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 w-full min-w-0">
+              <CardTitle className="flex min-w-0 items-center gap-1.5 text-base sm:text-lg lg:text-xl">
+                <Gauge className="w-5 h-5 shrink-0" /> <span className="truncate">Dashboard</span>
               </CardTitle>
-              <div className="flex gap-1.5 sm:gap-2 shrink-0 items-center">
+              <div className="flex flex-wrap gap-1.5 sm:gap-2 min-w-0 items-center justify-end">
                 <ThemeToggle />
                 <AdminChatFab />
                 <Sheet>

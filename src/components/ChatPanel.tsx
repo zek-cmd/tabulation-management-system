@@ -342,7 +342,7 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
   return (
     <div className="relative inline-flex shrink-0">
       {portalReady && showHint && !open && fabVisible && createPortal((
-        <div className="fixed bottom-[5.5rem] right-5 z-[60] flex flex-col items-end">
+        <div className="fixed bottom-[max(5.75rem,calc(env(safe-area-inset-bottom)+4.5rem))] right-[max(1.25rem,env(safe-area-inset-right))] z-[60] flex max-w-[calc(100vw-2.5rem)] flex-col items-end">
           <button
             type="button"
             onClick={() => {
@@ -380,7 +380,8 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
           dismissHint();
           setOpen((v) => !v);
         }}
-        className={`${fabVisible ? "flex" : "hidden lg:flex"} fixed bottom-5 right-5 z-[60] h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95`}
+        className={`${fabVisible ? "flex" : "hidden lg:flex"} fixed z-[60] h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95`}
+        style={{ top: "auto", left: "auto", right: "max(1rem, env(safe-area-inset-right))", bottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
         aria-label="Chat with the admin"
       >
         <Badge count={unread} floating />
@@ -390,7 +391,7 @@ export function JudgeChatFab({ judgeId, judgeName, eventId }: JudgeChatProps) {
       {open && (
         <div
           ref={panelRef}
-          className="fixed bottom-24 right-4 z-[60] flex h-[70vh] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
+          className="fixed bottom-[max(6.5rem,calc(env(safe-area-inset-bottom)+5.25rem))] right-[max(1rem,env(safe-area-inset-right))] z-[60] flex h-[min(70dvh,36rem)] w-[min(22rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
         >
           <div className="flex items-center gap-3 border-b bg-muted/50 px-4 py-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
@@ -705,7 +706,8 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`${fabVisible ? "flex" : "hidden lg:flex"} fixed bottom-5 right-5 z-[70] h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95`}
+        className={`${fabVisible ? "flex" : "hidden lg:flex"} fixed z-[70] h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:scale-105 active:scale-95`}
+        style={{ top: "auto", left: "auto", right: "max(1rem, env(safe-area-inset-right))", bottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
         aria-label="Judge messages"
       >
         <Badge count={unreadTotal} floating />
@@ -715,7 +717,7 @@ export function AdminChatFab({ eventId }: AdminChatProps) {
       {open && (
         <div
           ref={panelRef}
-          className="fixed bottom-24 right-4 z-[70] flex h-[70vh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
+          className="fixed bottom-[max(6.5rem,calc(env(safe-area-inset-bottom)+5.25rem))] right-[max(1rem,env(safe-area-inset-right))] z-[70] flex h-[min(70dvh,36rem)] w-[min(24rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
         >
           {!selected ? (
             <>

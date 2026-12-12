@@ -407,7 +407,7 @@ export default function EventDetailsPage() {
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 min-w-0 flex-1 basis-full min-[420px]:basis-auto">
                 <ThemeToggle />
                 <AdminChatFab eventId={Array.isArray(id) ? id[0] : typeof id === "string" ? id : null} />
                 {isMultiPhase(event) && (
