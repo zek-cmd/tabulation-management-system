@@ -1,336 +1,310 @@
 # Tabulation System
 
-A comprehensive web-based tabulation system for pageant events, built with Next.js, Prisma, and Socket.io for real-time scoring updates.
+A web-based live tabulation system for competitions and pageant-style events. Administrators set up the event, judges score contestants live on their phones or tablets, and rankings, breakdowns, and printable score sheets update in real time.
 
-## Features
+The app runs under the base path **`/tabulation`** (for example, `http://localhost:3000/tabulation`).
 
-- **Multi-Event Management**: Create and manage multiple pageant events with customizable settings
-- **Judge & Contestant Management**: Handle judges and contestants with unique identifiers
-- **Flexible Criteria System**: Support for main criteria, sub-criteria, weights, and phase-specific scoring
-- **Two-Phase Scoring**: Preliminary and Final rounds with configurable phase settings
-- **Real-Time Updates**: WebSocket-powered live scoring updates across all connected clients
-- **Admin Dashboard**: Complete event management interface for administrators
-- **Judge Interface**: Dedicated scoring interface for judges with locking mechanisms
-- **Ranking & Reports**: Automatic ranking calculations, category breakdowns, and printable reports
-- **Gender Separation**: Optional gender-based contestant separation and finalist selection
-- **Automatic Finalist Selection**: Configurable finalist counts based on preliminary scores
+---
 
-## Tech Stack
+## What the system does
 
-- **Frontend**: Next.js 15, React 19, TypeScript, Tailwind CSS
-- **Backend**: Next.js API Routes with custom server, Socket.io for real-time communication
-- **Database**: MySQL with Prisma ORM
-- **UI Components**: Radix UI component library
-- **Authentication**: bcryptjs for secure password hashing
-- **Process Management**: PM2 for production deployment
-- **Reverse Proxy**: Apache for serving Node.js application
+### Event setup (admin)
 
-## Prerequisites
+- Create and edit events with an institution name, address, venue, date, logo, status (active/inactive), phases, event type, and tie-breaking strategy.
+- Phases may be a single phase or multiple phases (for example, preliminary and final).
+- Pageant-type events can use gender separation and manual or automatic finalist selection.
+- Manage **contestants**, **judges**, and **users** from the admin dashboard and the tabs inside each event.
+- Open an event to work in tabs: **Contestants, Judges, Criteria, Scores, Results, Special Awards, Penalty**.
 
-- Node.js 18 or higher
-- MySQL 8.0 or higher
-- npm, yarn, or pnpm package manager
-- PM2 (for production deployment)
-- Apache web server (for reverse proxy setup)
+### Criteria and scoring
 
-## Installation
+- Criteria are organized as **main criteria** with **sub-criteria** under each one.
+- A main criteria's **weight** is what carries into the result: it decides that piece's share of the final score. Sub-criteria weights cap how many raw points a judge may type into each sub-criteria column.
+- If a main criteria has no weight, the sum of its sub-criteria weights is used as its fallback weight.
+- The **Add Sub-criteria** button disables itself once the sub-criteria weights reach 100%.
+- **Minimum score a judge may give:** an on/off switch beside the percentage input in the Criteria tab. Turning it off hides the input and allows scores down to 0; turning it on restores the floor.
+- Judges score on a live sheet, lock/submit a contestant when done, and can be unlocked by the admin.
+- When an admin unlocks a contestant, that judge's live sheet shows a toast: *"Admin has unlocked contestant #<number> for editing."*
 
-1. **Clone the repository**:
+### Final scores and rankings
+
+The final score is calculated as:
+
+```text
+Final score = weighted score + special award points − penalty points
+```
+
+- **Weighted score** multiplies each piece's averaged score by its share of the total main-criteria weight.
+- **Final Rank** sheet: ranks by final score and shows Special Award and Penalty columns.
+- **Rank Per Judge** sheet: ranks by final score, shows each judge's own weighted score (the same number as that judge's raw score sheet) with their placing underneath. It no longer sums judges' places into a "Total Rank."
+- **Contestant Rank** sheet: shows the breakdown that ends at Weighted Score.
+- Ranks 1–3 are marked with a gold, silver, or bronze **left border** and matching rank text color on screen.
+
+### Penalty tab
+
+- Inside each event, after **Special Awards**, the admin manages penalties manually: a **penalty name** and its **points deduction**, assigned to selected contestants.
+- Penalties subtract from the final score. There is no automatic over-time calculation, and contestant forms no longer ask for a performance length.
+- Columns that used to say "Time Penalty" now say **Penalty**.
+
+### Special Awards tab
+
+- Optional per-event awards: the admin adds an award and assigns points to winning contestants.
+- Special award points are added to the final score and shown on the Final Rank sheet.
+- Events that do not use special awards simply leave this tab unused.
+
+### Scores tab tools
+
+- **Per-judge raw score sheets** show a **Weighted Score** column (not a raw total), and Rank follows the weighted score.
+- **Reset Selected**: tick one or more judges, then reset all of their scores for the round being viewed.
+- **Clear All Scores**: clears every judge's scores for that round from the main section of the tab.
+- Both actions ask for confirmation first and name the judges/round involved. Clearing scores does not delete special awards or penalties.
+- Unlocking and resetting a submitted contestant refresh the sheets live.
+
+### Judge ↔ admin chat
+
+- Judges tap the round **message button** (bottom-right) on their live scoring sheet to ask the admin a question; the first visit shows the hint *"Any questions? Inquire here."*
+- The admin has the same floating message button on the dashboard and inside the opened event.
+- The chat looks like Facebook/Messenger chat: bubbles, unread badges, and pop-up behavior. Clicking outside the chat window closes it.
+- When a judge sends a message, the admin's badge updates live and the judge's name/number identifies who wrote.
+- On the admin side, the judge list is filtered by event and shows **only judges of active events**; judges of inactive events are hidden.
+- The admin sees an **online/offline dot** beside each judge's icon (green = online, grey = offline), also shown in the conversation header.
+- Messages show **delivered** and **seen** ticks on both sides, with readable colors in light and dark mode.
+- The admin can clear the chat log for one judge, for one specific event, or for all active events.
+- Chat logs are included in the event SQL backup export/import.
+
+### Print sheets
+
+- Printable pages exist for judge raw score sheets, Final Rank, Rank Per Judge, and Category Rank.
+- Print pages **refresh in real time** when data changes — for example institution title, address, venue, logo, judge names in the signature area, criteria, or scores — so an open print preview updates without manually reloading.
+- Print pages always keep a light paper theme (black text on white) regardless of the screen's dark mode.
+- On screen, the sheet modals (Raw Scores, Rank Per Judge, Contestant Rank, Final Rank) follow the admin theme: dark sheet with white text in dark mode.
+
+### Event backup (import / export)
+
+- Each event card has a **download** button that saves a readable `.sql` backup file containing that event and everything inside it: contestants, judges, criteria and sub-criteria, scores, submissions, special awards, penalties, chat logs, and the logo.
+- **Import Backup** (next to *New Event* on the dashboard) reads such a file and restores it as a **new event copy** — it never overwrites the currently running event. The import runs as one transaction, so a bad file leaves the database unchanged.
+- This is an export/import of **one event's data**, not a full-database backup. Still keep a separate whole-database backup for disaster recovery.
+
+### Display, mobile, and dark mode
+
+- Main screens — judge selection/entry page, admin dashboard, event page, judge live scoring sheet, and the score-sheet modals — use **90% of the device width**, adapting to phones, tablets, and laptops.
+- Layouts are mobile-first: headers stack, cards go full-width, and wide tables scroll sideways instead of squeezing.
+- The admin dashboard and event page have a **light/dark toggle** matching the judge sheet's switch. The choice is remembered per browser and kept separate from a judge's choice on the same device.
+- Toast notifications appear at the **bottom center** of admin screens so they do not cover the chat button.
+- Active-event cards use theme-aware colors with a green accent instead of a glaring fill.
+
+### Performance notes
+
+- Database indexes cover the hot query paths (scores by event/judge/criteria, criteria by event, submissions by event, penalties/awards by event).
+- Admin live-refresh hooks share one socket connection, try WebSocket before polling, collapse bursts of change events into one refetch, and only react to changes for their own event.
+- Raw-score reads ask for only the requested judge's scores instead of downloading every judge's rows for the event.
+- Database query printing is off by default; set `PRISMA_LOG=1` to turn it back on for debugging.
+- For event day, use the production build (`npm run build`, then `npm start`) so pages do not recompile on first open.
+
+---
+
+## System requirements
+
+- **Node.js** 20 LTS or newer recommended (this workspace was verified with Node `v24.19.0` and npm `11.17.0`)
+- **MySQL 8.0** or newer (Laragon works well on Windows)
+- npm (comes with Node.js)
+- PM2 is optional, for keeping the server running in production
+
+## Setup
+
+1. **Clone the repository**
+
    ```bash
    git clone <repository-url>
    cd tabulation
    ```
 
-2. **Install dependencies**:
+2. **Install dependencies**
+
    ```bash
    npm install
    ```
 
-3. **Environment Configuration**:
-   - Copy environment template files
-   - Configure database connection and application settings
+3. **Create the database**
 
-   Create `.env.development` and `.env.production` files:
-
-   ```env
-   # Database
-   DATABASE_URL="mysql://username:password@localhost:3306/tabulation_db"
-
-   # Application
-   NEXT_PUBLIC_BASE_PATH="/tabulation"
-   NODE_ENV=development
-
-   # Optional: Additional configuration
-   # PORT=3000
-   ```
-
-## Database Setup
-
-1. **Create MySQL Database**:
    ```sql
    CREATE DATABASE tabulation_db;
-   GRANT ALL PRIVILEGES ON tabulation_db.* TO 'tabulation_user'@'localhost' IDENTIFIED BY 'your_password';
-   FLUSH PRIVILEGES;
    ```
 
-2. **Run Database Migrations**:
+4. **Configure the environment**
+
+   Create a `.env` file in the project root (the production start falls back to `.env` when `.env.production` does not exist):
+
+   ```env
+   DATABASE_URL="mysql://username:password@localhost:3306/tabulation_db"
+   NEXT_PUBLIC_BASE_PATH="/tabulation"
+   NODE_ENV=development
+   ```
+
+   Optional: `PRISMA_LOG=1` to print database queries while debugging.
+
+5. **Apply database migrations and generate the Prisma client**
+
    ```bash
-   # Ensure no development server is running
    npx prisma migrate dev
-   ```
-
-3. **Generate Prisma Client**:
-   ```bash
    npx prisma generate
    ```
 
-4. **Seed Database (Optional)**:
+   On a production server use `npx prisma migrate deploy` instead of `migrate dev`.
+
+6. **Seed the first admin (optional)**
+
    ```bash
    npm run db:seed
    ```
-   This creates an initial admin user:
-   - **Username**: `admin`
-   - **Password**: `admin123`
-   - **Name**: `Admin User`
 
-   **Important**: Change the default password after first login for security.
+   Default seeded admin: username `admin`, password `admin123`. **Change this password immediately after first login.**
 
-## Running the Application
+## Running the app
 
-### Development Mode
+### Development
+
 ```bash
 npm run dev
 ```
-- Starts the development server with hot reload
-- Access at: `http://localhost:3000/tabulation`
-- WebSocket path: `/tabulation/ws`
 
-### Production Build (no recompiling - the fast way for the real event)
+- App: `http://localhost:3000/tabulation`
+- On your network (for judges' phones): the server prints addresses such as `http://192.168.x.x:3000/tabulation`
 
-In development Next recompiles a page the first time you open it, which is why
-the first click on each screen feels slow. Build once, then serve the finished
-result - the pages are ready before anyone opens them.
+> During development, the tabs inside an event are the main working area: **Contestants, Judges, Criteria, Scores, Results, Special Awards, Penalty**.
 
-```bash
-npm run build     # once, after any code change (takes a few minutes)
-npm start         # serves the build on port 3000 - no recompiling
-```
+### Production (recommended on event day)
 
-- Access at: `http://localhost:3000/tabulation`
-- Same network addresses work on judges' phones.
-- `npm start` exits with a plain message if no build exists, so run `npm run build` first.
-- Stop it with Ctrl+C, then run `npm start` again on event day - no rebuild needed
-  unless the code changed.
-
-### Quieter log
-In production the server already prints very little, but you can hide the rest
-(request lines, socket chatter, database queries) with any of these:
+Build once, then serve the finished result — no recompiling while judges are scoring:
 
 ```bash
-npm run start:quiet       # shortcut for the line below
-npm start -- --quiet      # npm needs the extra -- to pass the flag on
-node server.js --prod --quiet
+npm run build   # a few minutes; rerun only after code changes
+npm start       # serves the build on port 3000
 ```
 
-PowerShell equivalent: `$env:QUIET=1; npm start`
-The startup lines (the addresses to open) are always printed.
+Quiet server output (startup addresses still print; errors still show):
 
-### Available Scripts
-- `npm run dev` - Development server with hot reload (recompiles pages on the fly)
-- `npm run dev:quiet` - Same, without the socket and request chatter
-- `npm run build` - Build the production bundle
-- `npm start` - Serve the built bundle (production mode, no recompiling)
-- `npm run start:quiet` - Same, with request, socket and query logging hidden
-- `npm run start:dev` - Serve in development mode (same as `npm run dev`)
-- `npm run lint` - Run ESLint
-- `npm run db:seed` - Seed database with sample data
-
-## Deployment
-
-The application can be deployed on any server supporting Node.js and MySQL.
-
-### Server Requirements
-- Node.js 18+
-- MySQL 8.0+
-- Web server (Apache/Nginx) for reverse proxy (optional)
-- PM2 for process management (recommended)
-
-### Basic Deployment Steps
-
-1. **Upload Application**:
-   ```bash
-   # Upload files to your server
-   scp -r . user@your-server:/path/to/app
-   ```
-
-2. **Install Dependencies**:
-   ```bash
-   npm install --production
-   ```
-
-3. **Environment Configuration**:
-   Set production environment variables:
-   ```bash
-   export NODE_ENV=production
-   export DATABASE_URL="mysql://user:pass@db-host:3306/db_name"
-   export NEXT_PUBLIC_BASE_PATH="/tabulation"
-   ```
-
-4. **Database Setup**:
-   ```bash
-   npx prisma migrate deploy
-   npx prisma generate
-   ```
-
-5. **Build Application**:
-   ```bash
-   npm run build
-   ```
-
-6. **Start with PM2**:
-   ```bash
-   pm2 start ecosystem.config.js --env production
-   pm2 save
-   pm2 startup
-   ```
-
-### Reverse Proxy Setup (Optional)
-
-If using Apache as reverse proxy:
-
-```apache
-<VirtualHost *:80>
-    ServerName yourdomain.com
-
-    # Proxy to Node.js app
-    ProxyPass /tabulation http://localhost:3000/tabulation
-    ProxyPassReverse /tabulation http://localhost:3000/tabulation
-
-    # WebSocket proxy
-    ProxyPass /tabulation/ws ws://localhost:3000/tabulation/ws
-    ProxyPassReverse /tabulation/ws ws://localhost:3000/tabulation/ws
-</VirtualHost>
+```bash
+npm run start:quiet        # quiet production start
+npm start -- --quiet       # equivalent
+$env:QUIET=1; npm start    # PowerShell equivalent
 ```
 
-### URLs
-- **Judge Login**: `https://yourdomain.com/tabulation`
-- **Admin Dashboard**: `https://yourdomain.com/tabulation/admin`
+Do not run the dev server and a production server at the same time — they share the same `.next` build folder.
 
-## Database Schema Overview
+### Scripts
 
-### Core Models
+| Script | What it does |
+|---|---|
+| `npm run dev` | Development server with hot reload |
+| `npm run dev:quiet` | Dev server with less console output |
+| `npm run build` | Production build (Turbopack) |
+| `npm start` | Serve the production build |
+| `npm run start:quiet` | Production build, quiet console |
+| `npm run start:dev` | Same as `npm run dev` |
+| `npm run lint` | Run ESLint |
+| `npm run db:seed` | Seed the initial admin user |
 
-- **Event**: Pageant events with phases, gender settings, and finalist counts
-- **Contestant**: Participants with numbers, names, and gender
-- **Judge**: Scoring judges with phase-specific locking
-- **Criteria**: Hierarchical scoring categories with weights and phases
-- **Score**: Individual judge scores for contestants on specific criteria
-- **Admin**: System administrators with authentication
+## Everyday workflow
 
-### Key Features
-- **Phased Scoring**: Support for preliminary and final rounds
-- **Weighted Criteria**: Flexible scoring with percentage weights
-- **Sub-Criteria**: Nested criteria structure
-- **Judge Locking**: Prevent score modifications after submission
-- **Real-Time Sync**: WebSocket updates for live scoring
+1. Admin signs in and creates the event (name, institution, venue, logo, phases).
+2. Admin adds contestants, judges, and criteria (main + sub-criteria, weights, optional minimum-score floor).
+3. Judges open the entry page, pick the event and their name, and score live.
+4. Admin watches scores arrive, answers judge chats, and unlocks/resets rows when needed.
+5. Admin adds penalties and special awards if the event uses them.
+6. Admin opens **Results** to check Final Rank, Rank Per Judge, and Contestant Rank sheets, then prints from the print pages.
+7. Export an event `.sql` backup from the dashboard before and after the program for safekeeping.
 
-## API Reference
+## How it fits together
 
-The application provides RESTful API endpoints under `/api/`:
+```mermaid
+flowchart TD
+    A("Admin creates event, criteria, judges, contestants") --> B("Judges score on live sheets")
+    B --> C("Scores saved to MySQL")
+    C --> D("Live socket updates admin screens, chat, and print previews")
+    D --> E("Weighted score + awards − penalties")
+    E --> F("Final Rank, Rank Per Judge, Contestant Rank, print sheets")
+    F --> G("Optional: export event as .sql backup")
+```
 
-### Events
-- `GET /api/events` - List all events
-- `POST /api/events` - Create new event
-- `GET /api/events/[id]` - Get event details
-- `PUT /api/events/[id]` - Update event
-- `DELETE /api/events/[id]` - Delete event
+## API overview
 
-### Contestants
-- `GET /api/events/[eventId]/contestants` - List event contestants
-- `POST /api/events/[eventId]/contestants` - Add contestant
+All routes live under `/api/`. Main groups:
 
-### Judges
-- `GET /api/events/[eventId]/judges` - List event judges
-- `POST /api/events/[eventId]/judges` - Add judge
+| Area | Endpoints |
+|---|---|
+| Events | `GET/POST /api/admin/events`, `GET/PUT/DELETE /api/admin/events/[id]`, `GET /api/admin/events/active`, `GET /api/admin/events/[id]/backup`, `POST /api/admin/events/import` |
+| Contestants | `GET/POST /api/admin/contestants`, `GET/PUT/DELETE /api/admin/contestants/[id]` |
+| Judges | `GET/POST /api/admin/judges`, `GET/PUT/DELETE /api/admin/judges/[id]` |
+| Criteria | `GET/POST /api/admin/criteria`, `GET/PUT/DELETE /api/admin/criteria/[id]`, sub-criteria under `/api/admin/criteria/sub` |
+| Scores | `GET/POST /api/score`, `/api/raw-scores`, `/api/category-scores`, submissions under `/api/score/submissions` and `/api/admin/score-submissions` |
+| Score tools | `POST /api/admin/reset-scores`, `POST /api/admin/reset-contestant-scores` |
+| Awards & penalties | `/api/admin/special-awards`, `/api/admin/penalties` |
+| Chat | `/api/chat` (judge side), `/api/admin/chat` (admin side) |
+| Admin | `/api/admin/login`, `/api/admin/change-password`, `/api/admin/users`, `/api/admin/logo`, `/api/admin/manual-finalists`, `/api/admin/talent-scores` |
 
-### Criteria
-- `GET /api/events/[eventId]/criteria` - List event criteria
-- `POST /api/events/[eventId]/criteria` - Add criteria
+Real-time updates travel over Socket.io (event rooms, judge presence, score changes, chat messages, unlock/reset notices, and print-page refreshes).
 
-### Scores
-- `GET /api/events/[eventId]/scores` - Get all scores
-- `POST /api/events/[eventId]/scores` - Submit scores
+## Package versions
 
-### Real-Time Updates
-WebSocket events for live updates:
-- `judges-status` - Active judges list
-- `scores-updated` - Score changes
-- `judge-locked` - Judge submission status
+Installed versions in this workspace (verified with `npm ls`). `package.json` declares ranges (for example `^6.19.3`); the exact installed build is listed here. A security audit (`npm audit`) reported **0 vulnerabilities** at the time of writing.
 
-## Development Guidelines
+### Runtime dependencies
 
-### Code Standards
-- Follow TypeScript best practices
-- Use ESLint for code linting
-- Maintain consistent code formatting
+| Package | Installed |
+|---|---:|
+| next | 15.5.29 |
+| react | 19.1.0 |
+| react-dom | 19.1.0 |
+| @prisma/client | 6.19.3 |
+| prisma | 6.19.3 |
+| socket.io | 4.8.4 |
+| socket.io-client | 4.8.4 |
+| @radix-ui/react-alert-dialog | 1.2.4 |
+| @radix-ui/react-dialog | 1.3.4 |
+| @radix-ui/react-select | 2.4.4 |
+| @radix-ui/react-slot | 1.5.3 |
+| @radix-ui/react-switch | 1.4.4 |
+| @radix-ui/react-tabs | 1.2.4 |
+| bcryptjs | 3.0.3 |
+| class-variance-authority | 0.7.1 |
+| clsx | 2.1.1 |
+| dotenv | 17.4.2 |
+| lucide-react | 0.544.0 |
+| sonner | 2.0.8 |
+| tailwind-merge | 3.7.3 |
 
-### Database Operations
-- Use Prisma CLI for migrations and schema changes
-- Test database changes in development before production deployment
-- Keep database schema documentation updated
+### Development dependencies
 
-### Reference Codebase
-The `pageant_old/` directory contains the previous version for reference only. Do not modify or deploy it.
+| Package | Installed |
+|---|---:|
+| typescript | 5.9.3 |
+| tailwindcss | 4.3.5 |
+| @tailwindcss/postcss | 4.3.5 |
+| tw-animate-css | 1.4.0 |
+| eslint | 9.39.5 |
+| eslint-config-next | 15.5.29 |
+| @eslint/eslintrc | 3.3.7 |
+| tsx | 4.23.15 |
+| @types/node | 20.19.43 |
+| @types/react | 19.3.3 |
+| @types/react-dom | 19.3.0 |
+| @types/bcryptjs | 2.4.6 |
+
+Security overrides are pinned in `package.json` for `postcss` (`^8.5.35`), `effect` (`^3.22.6`), and `deepmerge-ts` (`^8.0.2`) so patched transitive versions are used.
 
 ## Troubleshooting
 
-### Common Issues
+- **"Field doesn't have a default value" during backup import:** update to the latest code — imports now write criteria before scores. If it persists, re-export the backup with the current build.
+- **Prisma suggests resetting the database:** do not accept a reset on a live database — it erases all scores. Check `npx prisma migrate status` first; index-only drift can be recorded with a migration instead.
+- **Pages feel slow on first open:** you are probably in dev mode. Run `npm run build` once, then `npm start`.
+- **Judges cannot reach the server:** use the network address printed at startup (same Wi-Fi/LAN), and allow Node.js through the firewall. Port `3000` must be free.
+- **Chat online dot looks wrong:** it follows the judge's live socket connection; a sleeping phone or dropped network shows as offline.
+- **Database connection errors:** confirm MySQL/Laragon is running, `DATABASE_URL` in `.env` is correct, and migrations have been applied.
+- **Too much server output:** start with `npm run start:quiet`.
 
-1. **Database Connection Errors**
-   - Verify `DATABASE_URL` in environment files
-   - Ensure MySQL service is running
-   - Check user permissions on database
+## Notes
 
-2. **WebSocket Connection Issues**
-   - Verify Apache proxy configuration for `/tabulation/ws`
-   - Check firewall settings for WebSocket ports
-
-3. **Build Failures**
-   - Clear Next.js cache: `rm -rf .next`
-   - Reinstall dependencies: `rm -rf node_modules && npm install`
-   - Check TypeScript errors: `npm run lint`
-
-4. **PM2 Issues**
-   - Check logs: `pm2 logs tabulation`
-   - Restart process: `pm2 restart tabulation`
-   - Check process status: `pm2 status`
-
-### Logs and Monitoring
-- Application logs: `pm2 logs tabulation`
-- Database logs: Check MySQL error logs
-- Apache logs: `/var/log/apache2/error.log`
-
-## Contributing
-
-1. Follow the established code writing guidelines
-2. Test all changes thoroughly
-3. Update documentation for any new features
-4. Ensure database migrations are properly tested
-5. Follow the existing commit message conventions
-
-## Support
-
-If you find this project helpful, consider supporting the development:
-
-- [GitHub Sponsors](https://github.com/sponsors/kmredosendo)
-- [Ko-fi](https://ko-fi.com/kmredosendo)
-- [Buy Me a Coffee](https://buymeacoffee.com/kmredosendo)
-- [PayPal](https://paypal.me/kmredosendo)
-
-## License
-
-[Specify license here if applicable]
-
----
-
-**Note**: Ensure proper backup procedures for production databases and test thoroughly before deployment.
+- The `pageant_old/` directory, if present, is an older reference version — do not modify or deploy it.
+- Keep a whole-database backup in addition to per-event `.sql` exports.
+- License: not specified in this repository yet.
