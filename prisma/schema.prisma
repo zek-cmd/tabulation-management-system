@@ -35,6 +35,10 @@ model Event {
   // The gender labels this event uses, as JSON: ["Male","Female","Mix"].
   // The admin can add their own labels; a contestant's sex is one of these.
   genders     Json?
+  // The admin's own order for the representing groups on the judges' sheet,
+  // as JSON: ["Brgy. San Juan","Brgy. Balanga"]. Groups not listed here follow
+  // alphabetically after the listed ones. Null means "use A to Z".
+  representingOrder Json?
   finalistsCount Int       @default(0)
   tieBreakingStrategy TieBreakingStrategy @default(INCLUDE_TIES)
   minScorePercent Int     @default(70) // Judges may never score below this share of a criteria's weight

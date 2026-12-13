@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { parseGenderList, sexSortOrderWith } from "@/lib/gender";
 import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
+import { compareByRepresentingThenNumber } from "@/lib/representing";
 import { Edit, Trash2, Plus, Users, X } from "lucide-react";
 
 type Contestant = {
@@ -32,15 +33,26 @@ type Event = {
   eventType?: string;
   genders?: unknown;
   genderOrder?: string;
+  representingOrder?: unknown;
+  separateGenders?: boolean;
 };
 
 interface ContestantsTabProps {
   event: Event;
 }
 
+// How the contestants list is ordered.
+type SortMode = "NUMBER" | "NAME" | "GENDER" | "REPRESENTING";
+
+// Representing names follow the admin's own order when the event has one.
+
 export function ContestantsTab({ event }: ContestantsTabProps) {
   // A general event has no gender or representing.
   const isPageant = (event?.eventType ?? "PAGEANT") === "PAGEANT";
+  // Grouping the list by gender only means something when the event judges
+  // by gender. With that off, the list can be grouped by who the contestants
+  // represent instead.
+  const sortsByGender = isPageant && !!event?.separateGenders;
   // The genders this event offers: the admin's own list, in display order.
   const genderOptions = parseGenderList(event?.genders ?? event?.genderOrder);
   const [contestants, setContestants] = useState<Contestant[]>([]);
@@ -53,14 +65,26 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
   const [contestantsLoading, setContestantsLoading] = useState(false);
   // How the list is ordered. Number first by default; equal numbers fall back
   // to the contestants' names, A to Z.
-  const [sortMode, setSortMode] = useState<"NUMBER" | "NAME" | "GENDER">("NUMBER");
+  const [sortMode, setSortMode] = useState<SortMode>("NUMBER");
+  // An option that does not apply to this event (gender sort with gender
+  // separation off, representing on a general event) falls back to number.
+  const activeSortMode: SortMode =
+    (sortMode === "GENDER" && !sortsByGender) || (sortMode === "REPRESENTING" && !isPageant)
+      ? "NUMBER"
+      : sortMode;
 
   const sortedContestants = [...contestants].sort((a, b) => {
-    if (sortMode === "NAME") {
+    if (activeSortMode === "NAME") {
       return compareContestantNames(a, b);
     }
 
-    if (sortMode === "GENDER") {
+    if (activeSortMode === "REPRESENTING") {
+      // The admin's own order for the representing groups, A to Z for groups
+      // they did not list, and contestants with no representing last.
+      return compareByRepresentingThenNumber(event?.representingOrder)(a, b);
+    }
+
+    if (activeSortMode === "GENDER") {
       const aSex = sexSortOrderWith(a.sex, event?.genderOrder, genderOptions);
       const bSex = sexSortOrderWith(b.sex, event?.genderOrder, genderOptions);
 
@@ -74,6 +98,9 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
 
   // Refs for auto-focusing
   const contestantNameInputRef = useRef<HTMLInputElement>(null);
+  // The scrolling list, so a refresh can put the judge back where they were.
+  const listScrollRef = useRef<HTMLDivElement>(null);
+  const savedScrollTopRef = useRef(0);
 
   const getNextContestantNumber = () => {
     if (contestants.length === 0) return 1;
@@ -102,18 +129,32 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
   const [deleteContestantOpen, setDeleteContestantOpen] = useState(false);
   const [deletingContestant, setDeletingContestant] = useState<Contestant | null>(null);
 
+  // Put the list back where it was before an update, instead of the top.
+  const restoreListScroll = () => {
+    requestAnimationFrame(() => {
+      const el = listScrollRef.current;
+      if (el) el.scrollTop = savedScrollTopRef.current;
+    });
+  };
+
   const fetchContestants = useCallback(() => {
     if (!event?.id) return;
+    // Remember the current spot before the list is replaced.
+    if (listScrollRef.current) {
+      savedScrollTopRef.current = listScrollRef.current.scrollTop;
+    }
     setContestantsLoading(true);
     fetch(getApiUrl(`/api/admin/contestants?eventId=${event.id}`))
       .then(res => res.json())
       .then(data => {
         setContestants(data);
         setContestantsLoading(false);
+        restoreListScroll();
       })
       .catch(() => {
         setContestants([]);
         setContestantsLoading(false);
+        restoreListScroll();
       });
   }, [event?.id]);
 
@@ -217,14 +258,19 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
             <span className="hidden md:inline">Contestants ({contestants.length})</span>
           </div>
           <div className="flex items-center gap-2">
-            <Select value={sortMode} onValueChange={(value) => setSortMode(value as "NUMBER" | "NAME" | "GENDER")}>
+            <Select value={activeSortMode} onValueChange={(value) => setSortMode(value as SortMode)}>
               <SelectTrigger className="w-[11.5rem]" size="sm">
                 <SelectValue placeholder="Sort by" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="NUMBER">Number, then name</SelectItem>
                 <SelectItem value="NAME">Name (A-Z)</SelectItem>
-                <SelectItem value="GENDER">Gender, then number</SelectItem>
+                {isPageant && (
+                  <SelectItem value="REPRESENTING">Representing, then number</SelectItem>
+                )}
+                {sortsByGender && (
+                  <SelectItem value="GENDER">Gender, then number</SelectItem>
+                )}
               </SelectContent>
             </Select>
             <Dialog open={addContestantOpen} onOpenChange={(open) => {
@@ -319,8 +365,8 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
           </div>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto pt-2">
-        {contestantsLoading ? (
+      <div data-keep-scroll="admin-contestants" ref={listScrollRef} className="flex-1 overflow-y-auto pt-2">
+        {contestantsLoading && contestants.length === 0 ? (
           <div className="text-center py-8">Loading contestants...</div>
         ) : contestants.length === 0 ? (
           <div className="text-center py-8 text-muted-foreground">No contestants found</div>

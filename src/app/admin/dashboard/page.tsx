@@ -13,9 +13,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Gauge, Trophy, Edit, Trash2, Plus, Users, Key, Download, Upload } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ScrollKeeper } from "@/components/ScrollKeeper";
 import { AdminChatFab } from "@/components/ChatPanel";
 import { GenderOrderSelect } from "@/components/GenderOrderSelect";
+import { RepresentingOrderSelect } from "@/components/RepresentingOrderSelect";
 import { parseGenderList } from "@/lib/gender";
+import { parseRepresentingOrder, representingLabelsFor } from "@/lib/representing";
 import { logoDisplaySrc } from "@/lib/logoUrl";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PhaseEditor } from "@/components/PhaseEditor";
@@ -64,6 +67,10 @@ export default function AdminDashboard() {
   // Gender labels for this event in display order, as "Mix,Male,Female".
   // The admin can add their own labels in the editor below.
   const [editGenderOrder, setEditGenderOrder] = useState("Male,Female,Mix");
+  // The representing groups the contestants of this event actually use, in the
+  // order the admin arranged them.
+  const [editRepresentingLabels, setEditRepresentingLabels] = useState<string[]>([]);
+  const [editRepresentingOrder, setEditRepresentingOrder] = useState<string[]>([]);
   const [editEventType, setEditEventType] = useState("PAGEANT");
   const [editFinalistsCount, setEditFinalistsCount] = useState("");
   const [editTieBreakingStrategy, setEditTieBreakingStrategy] = useState("INCLUDE_TIES");
@@ -120,6 +127,14 @@ export default function AdminDashboard() {
         setEditEventType(fullEvent.eventType || "PAGEANT");
         setEditSeparateGenders(fullEvent.separateGenders || false);
         setEditGenderOrder(fullEvent.genderOrder || "Male,Female,Mix");
+        setEditRepresentingOrder(parseRepresentingOrder(fullEvent.representingOrder));
+        // The groups available to arrange are the ones the contestants use.
+        fetch(getApiUrl(`/api/admin/contestants?eventId=${event.id}`))
+          .then(r => (r.ok ? r.json() : []))
+          .then((list: { grade?: string | null }[]) =>
+            setEditRepresentingLabels(representingLabelsFor(list || [], fullEvent.representingOrder))
+          )
+          .catch(() => setEditRepresentingLabels([]));
         setEditLogoUrl(fullEvent.logoUrl || null);
         setEditFinalistsCount(fullEvent.finalistsCount ? fullEvent.finalistsCount.toString() : "");
         setEditTieBreakingStrategy(fullEvent.tieBreakingStrategy || "INCLUDE_TIES");
@@ -131,6 +146,8 @@ export default function AdminDashboard() {
       setEditEventType("PAGEANT");
       setEditSeparateGenders(false);
       setEditGenderOrder("Male,Female,Mix");
+      setEditRepresentingLabels([]);
+      setEditRepresentingOrder([]);
       setEditFinalistsCount("");
       setEditTieBreakingStrategy("INCLUDE_TIES");
     }
@@ -200,6 +217,7 @@ export default function AdminDashboard() {
         separateGenders: editEventType === "PAGEANT" ? editSeparateGenders : false,
         genderOrder: editGenderOrder,
         genders: parseGenderList(editGenderOrder),
+        representingOrder: editRepresentingOrder,
         finalistsCount: editFinalistsCount ? parseInt(editFinalistsCount) : undefined,
         tieBreakingStrategy: editTieBreakingStrategy
       }),
@@ -1123,7 +1141,7 @@ export default function AdminDashboard() {
             </div>
             </div>
           </CardHeader>
-          <CardContent className="flex-1 min-h-0 overflow-y-auto px-2.5 sm:px-4 lg:px-6 pb-3 pt-1.5 sm:pt-2">
+          <CardContent data-keep-scroll="admin-events-list" className="flex-1 min-h-0 overflow-y-auto px-2.5 sm:px-4 lg:px-6 pb-3 pt-1.5 sm:pt-2">
             <Tabs value={dashboardTab} onValueChange={setDashboardTab} className="h-full flex flex-col">
             <TabsContent value="events" className="h-full min-h-0">
             {loading ? (
@@ -1393,6 +1411,22 @@ export default function AdminDashboard() {
                                     </p>
                                   </div>
                                 )}
+                                {editEventType === "PAGEANT" && !editSeparateGenders && (
+                                  <div className="space-y-1">
+                                    <label htmlFor={`edit-representing-order-${event.id}`} className="text-sm font-medium">
+                                      Order of the representing groups on the judges&apos; sheet
+                                    </label>
+                                    <RepresentingOrderSelect
+                                      id={`edit-representing-order-${event.id}`}
+                                      labels={editRepresentingLabels}
+                                      value={editRepresentingOrder}
+                                      onChange={setEditRepresentingOrder}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                      Used when a judge sorts the sheet by Representing.
+                                    </p>
+                                  </div>
+                                )}
                                 <div>
                                   <Input
                                     type="date"
@@ -1466,6 +1500,7 @@ export default function AdminDashboard() {
       </div>
       {/* Bottom centre, so toasts stay clear of the header chat button. */}
       <Toaster position="bottom-center" />
+      <ScrollKeeper />
     </div>
   );
 }

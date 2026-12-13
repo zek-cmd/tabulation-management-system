@@ -176,7 +176,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
           </div>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto pt-2">
+      <div data-keep-scroll="admin-results" className="flex-1 overflow-y-auto pt-2">
         {categoriesLoading ? (
           <div className="text-center py-8">Loading categories...</div>
         ) : (

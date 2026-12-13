@@ -6,10 +6,11 @@ import { notifyListChanged } from "@/lib/realtimeNotify";
 
 import { normalizeGenderOrder, normalizeGenders } from "@/lib/gender";
 import { normalizePhasesInput, resolveCurrentPhase } from "@/lib/phases";
+import { normalizeRepresentingOrder } from "@/lib/representing";
 
 
 export async function POST(req: NextRequest) {
-  const { name, date, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, genders, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, eventType } = await req.json();
+  const { name, date, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, genders, representingOrder, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, eventType } = await req.json();
   if (!name || !date) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
@@ -31,6 +32,8 @@ export async function POST(req: NextRequest) {
       separateTalent: separateTalent || false,
       genders: normalizeGenders(genders),
       genderOrder: normalizeGenderOrder(genderOrder, genders),
+      // Left unset (null in the database) when the admin keeps A to Z order.
+      representingOrder: normalizeRepresentingOrder(representingOrder) ?? undefined,
       finalistsCount: finalistsCount ?? 0,
       tieBreakingStrategy: tieBreakingStrategy || 'INCLUDE_TIES',
       status: "ACTIVE"

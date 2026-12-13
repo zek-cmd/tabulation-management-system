@@ -416,7 +416,7 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2" style={{ maxHeight: 'calc(90vh - 200px)' }}>
+      <div data-keep-scroll="admin-finalists" className="flex-1 overflow-y-auto p-2" style={{ maxHeight: 'calc(90vh - 200px)' }}>
         {event.separateGenders ? (
           // Render contestants grouped by gender
           <div className="space-y-4">

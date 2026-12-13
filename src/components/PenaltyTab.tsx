@@ -274,7 +274,7 @@ export function PenaltyTab({ event }: PenaltyTabProps) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto pt-2">
+      <div data-keep-scroll="admin-penalties" className="flex-1 overflow-y-auto pt-2">
         {loading ? (
           <div className="text-center py-8">Loading...</div>
         ) : penalties.length === 0 ? (
@@ -368,7 +368,7 @@ export function PenaltyTab({ event }: PenaltyTabProps) {
           <p className="text-xs text-muted-foreground flex-shrink-0">
             Tick the contestants who were given this penalty. A tick saves straight away.
           </p>
-          <div className="flex-1 min-h-0 overflow-y-auto py-2 space-y-1">
+          <div data-keep-scroll="admin-penalty-rows" className="flex-1 min-h-0 overflow-y-auto py-2 space-y-1">
             {contestants.length === 0 ? (
               <div className="text-center py-6 text-muted-foreground">
                 This event has no contestants yet.

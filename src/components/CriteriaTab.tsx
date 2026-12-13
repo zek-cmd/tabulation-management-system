@@ -539,7 +539,7 @@ export function CriteriaTab({ event, currentPhase = "PRELIMINARY" }: CriteriaTab
           </div>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto pt-2">
+      <div data-keep-scroll="admin-criteria" className="flex-1 overflow-y-auto pt-2">
         {criteriaLoading ? (
           <div className="text-center py-8">Loading criteria...</div>
         ) : criterias.length === 0 ? (

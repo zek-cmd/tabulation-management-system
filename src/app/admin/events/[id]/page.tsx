@@ -27,6 +27,7 @@ import { SpecialAwardsTab } from "@/components/SpecialAwardsTab";
 import { PenaltyTab } from "@/components/PenaltyTab";
 import { AdminChatFab } from "@/components/ChatPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ScrollKeeper } from "@/components/ScrollKeeper";
 import {
   Trophy,
   Users,
@@ -559,7 +560,7 @@ export default function EventDetailsPage() {
                   </DialogTitle>
                 </DialogHeader>
                 {selectedJudge && (
-                  <div className="sheet-surface flex-1 overflow-y-auto rounded-md border p-2 space-y-4">
+                  <div data-keep-scroll="admin-event-sheet" className="sheet-surface flex-1 overflow-y-auto rounded-md border p-2 space-y-4">
                     <RawScoresTable judgeId={selectedJudge.id} eventId={parseInt(Array.isArray(id) ? id[0] : id!)} phase={selectedPhase} />
                     <div className="border-t pt-3">
                       <SubmittedScoresUnlock
@@ -576,6 +577,7 @@ export default function EventDetailsPage() {
             </Dialog>
 
             <Toaster position="bottom-center" />
+            <ScrollKeeper />
           </CardContent>
         </Card>
       </div>

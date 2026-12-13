@@ -220,7 +220,7 @@ export function JudgesTab({ event, judges, judgesLoading, onRefreshJudges, activ
           </Dialog>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto pt-2">
+      <div data-keep-scroll="admin-judges" className="flex-1 overflow-y-auto pt-2">
         {judgesLoading ? (
           <div className="text-center py-8">Loading judges...</div>
         ) : judges.length === 0 ? (

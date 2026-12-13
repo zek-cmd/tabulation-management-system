@@ -332,7 +332,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto pt-2">
+      <div data-keep-scroll="admin-special-awards" className="flex-1 overflow-y-auto pt-2">
         {loading ? (
           <div className="text-center py-8">Loading awards...</div>
         ) : awards.length === 0 ? (

@@ -5,6 +5,7 @@ import { isMultiPhase, phaseRoundLabel, phaseOptions, storedPhases, type EventPh
 import { minScoreFor, DEFAULT_MIN_SCORE_PERCENT } from "@/lib/scoreLimits";
 import { canonicalGender, genderGroupLabel, genderGroupsFor, genderOrderList, genderKey, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
 import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
+import { compareByRepresentingThenNumber } from "@/lib/representing";
 
 import "../score-shake.css";
 
@@ -63,13 +64,20 @@ interface Score {
 export default function JudgeScorePage() {
   const params = useParams();
   const judgeId = params?.id;
-  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; genderOrder?: string; genders?: unknown; separateTalent: boolean; hasTwoPhases: boolean; phases?: EventPhase[] | null; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number } | null>(null);
+  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; genderOrder?: string; genders?: unknown; representingOrder?: unknown; eventType?: string; separateTalent: boolean; hasTwoPhases: boolean; phases?: EventPhase[] | null; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number } | null>(null);
   const [judge, setJudge] = useState<{ id: number; name: string; number: number; lockedPreliminary: boolean; lockedFinal: boolean; lockedPhases?: LockedPhaseMap | null } | null>(null);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [filteredContestants, setFilteredContestants] = useState<Contestant[]>([]);
   // How the judge's sheet is ordered. Number first by default; contestants
-  // sharing a number fall back to their names, A to Z.
-  const [sortMode, setSortMode] = useState<"NUMBER" | "NAME" | "NUMBER_DESC">("NUMBER");
+  // sharing a number fall back to their names, A to Z. "REPRESENTING" groups
+  // the rows the way the admin arranged them in the event settings.
+  const [sortMode, setSortMode] = useState<"NUMBER" | "NAME" | "NUMBER_DESC" | "REPRESENTING">("NUMBER");
+  // A pageant has representing groups to sort by; a general event does not.
+  const isPageantEvent = (event?.eventType ?? "PAGEANT") === "PAGEANT";
+  // An order that no longer applies (representing on a general event) falls
+  // back to number order instead of leaving the sheet unsorted.
+  const activeSortMode: "NUMBER" | "NAME" | "NUMBER_DESC" | "REPRESENTING" =
+    sortMode === "REPRESENTING" && !isPageantEvent ? "NUMBER" : sortMode;
   const [criteria, setCriteria] = useState<Criteria[]>([]);
   const [scores, setScores] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -1308,7 +1316,7 @@ export default function JudgeScorePage() {
                     <div className="flex flex-col items-center gap-1">
                       <span>Contestant</span>
                       {/* Order of the rows. Number first, then name for equal numbers. */}
-                      <Select value={sortMode} onValueChange={(value) => setSortMode(value as "NUMBER" | "NAME" | "NUMBER_DESC")}>
+                      <Select value={activeSortMode} onValueChange={(value) => setSortMode(value as "NUMBER" | "NAME" | "NUMBER_DESC" | "REPRESENTING")}>
                         <SelectTrigger className="w-32 h-7 text-[11px] font-normal" title="Sort the contestants">
                           <SelectValue placeholder="Sort by" />
                         </SelectTrigger>
@@ -1328,6 +1336,13 @@ export default function JudgeScorePage() {
                               <ArrowDownAZ className="w-3 h-3" /> Name (A-Z)
                             </span>
                           </SelectItem>
+                          {isPageantEvent && (
+                            <SelectItem value="REPRESENTING">
+                              <span className="inline-flex items-center gap-1">
+                                <ArrowUpDown className="w-3 h-3" /> Representing
+                              </span>
+                            </SelectItem>
+                          )}
                         </SelectContent>
                       </Select>
                     </div>
@@ -1368,8 +1383,11 @@ export default function JudgeScorePage() {
                   // The order the judge picked on the Contestant column.
                   // Number, then name for contestants sharing a number.
                   const orderByMode = (a: Contestant, b: Contestant) => {
-                    if (sortMode === "NAME") return compareContestantNames(a, b);
-                    if (sortMode === "NUMBER_DESC") return compareByNumberThenName(b, a);
+                    if (activeSortMode === "NAME") return compareContestantNames(a, b);
+                    if (activeSortMode === "NUMBER_DESC") return compareByNumberThenName(b, a);
+                    if (activeSortMode === "REPRESENTING") {
+                      return compareByRepresentingThenNumber(event?.representingOrder)(a, b);
+                    }
                     return compareByNumberThenName(a, b);
                   };
 

@@ -245,7 +245,7 @@ export function ScoresTab({ judges, judgesLoading, activeJudges, onViewRaw, onJu
           </div>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto pt-2">
+      <div data-keep-scroll="admin-scores" className="flex-1 overflow-y-auto pt-2">
         {judgesLoading ? (
           <div className="text-center py-8">Loading judges...</div>
         ) : judges.length === 0 ? (
