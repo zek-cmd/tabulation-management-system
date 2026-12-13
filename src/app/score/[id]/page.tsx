@@ -497,15 +497,25 @@ export default function JudgeScorePage() {
       if (judgeId && Number(judgeId) !== Number(data.judgeId)) return;
       if (event?.id && Number(data.eventId) !== Number(event.id)) return;
 
-      // Only ask the sheet to re-read its locks. The notice itself is raised by
-      // the reload above, so the judge never sees the same message twice.
-      // This row is forgotten as locked, so the reload sees it open and speaks up
-      // even if another message already refreshed the sheet a moment earlier.
+      // The judge is told right here, and this row is forgotten as locked so the
+      // reload that follows stays quiet: one message, never two.
       if (lockedAgoRef.current) {
         const next = new Set(lockedAgoRef.current);
         next.delete(Number(data.contestantId));
         lockedAgoRef.current = next;
       }
+
+      // Named by number, then name, so the judge knows exactly which row is
+      // editable again. This row was just forgotten as locked, so the reload
+      // below stays quiet and the message is never shown twice.
+      const unlocked = contestantsRef.current.find(c => c.id === Number(data.contestantId));
+      const unlockedLabel = unlocked?.number
+        ? `#${unlocked.number}${unlocked.name ? ` ${unlocked.name}` : ""}`
+        : "a contestant";
+      toast.info(`The admin unlocked contestant ${unlockedLabel} for editing.`, {
+        position: "bottom-center",
+      });
+
       setDataVersion(v => v + 1);
     };
 
