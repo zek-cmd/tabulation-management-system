@@ -58,6 +58,8 @@ interface ResultsTabProps {
 interface Event {
   id: number;
   name: string;
+  /** PAGEANT or GENERAL. The per-judge and final ranks belong to pageants only. */
+  eventType?: string;
   separateGenders: boolean;
   finalistsCount: number;
   currentPhase: string;
@@ -74,6 +76,13 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
   const [rankPerJudgeDialog, setRankPerJudgeDialog] = useState(false);
   const [finalRankDialog, setFinalRankDialog] = useState(false);
   const [contestantRankDialog, setContestantRankDialog] = useState(false);
+  // The admin picks what the printed final rank lists before it opens.
+  const [printChoiceOpen, setPrintChoiceOpen] = useState(false);
+  // Same question for the printed rank per judge.
+  const [rankPerJudgePrintOpen, setRankPerJudgePrintOpen] = useState(false);
+  // Per-judge and final ranks are pageant results; a general event shows only
+  // its special categories and the contestant breakdown.
+  const isPageant = (event?.eventType ?? "PAGEANT") === "PAGEANT";
   const [selectedViewPhase, setSelectedViewPhase] = useState<string>(event?.currentPhase || "PRELIMINARY");
 
   // Phase labels come from the admin's own list, so renames show up here too
@@ -129,6 +138,27 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
     }
   };
 
+  // Opens the printed final rank. The choice decides whether every contestant is
+  // listed or only the strongest few per gender category.
+  const openFinalRankPrint = (view: "all" | "top") => {
+    const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+    const id = Array.isArray(eventId) ? eventId[0] : eventId;
+    const url = event?.hasTwoPhases
+      ? `${basePath}/admin/events/${id}/results/print/final-rank?phase=${selectedViewPhase}&view=${view}`
+      : `${basePath}/admin/events/${id}/results/print/final-rank?view=${view}`;
+    window.open(url, "_blank");
+  };
+
+  // Opens the printed rank per judge, whole list or only the top of each gender group.
+  const openRankPerJudgePrint = (view: "all" | "top") => {
+    const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
+    const id = Array.isArray(eventId) ? eventId[0] : eventId;
+    const url = event?.hasTwoPhases
+      ? `${basePath}/admin/events/${id}/results/print/rank-per-judge?phase=${selectedViewPhase}&view=${view}`
+      : `${basePath}/admin/events/${id}/results/print/rank-per-judge?view=${view}`;
+    window.open(url, "_blank");
+  };
+
   // Live refresh: when a judge saves scores, pull the numbers again for any
   // result dialog that is currently open, without closing it.
   useEffect(() => {
@@ -173,6 +203,8 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                 </SelectContent>
               </Select>
             )}
+            {/* Who is on top inside one criteria, with its sub-criteria to pick from.
+                It sits with the rank cards below, so it is not repeated here. */}
           </div>
         </div>
       </div>
@@ -257,7 +289,8 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                 </Card>
               );
             })}
-            {/* Rank per Judge */}
+            {/* Rank per Judge - pageants only */}
+            {isPageant && (
             <Card className="w-full p-1 rounded shadow-none">
               <div className="flex flex-row items-center justify-between gap-2 p-1">
                 <div className="flex flex-row items-center gap-1">
@@ -287,11 +320,8 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                       <DialogFooter>
                         <Button
                           onClick={() => {
-                            const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
-                            const url = event?.hasTwoPhases 
-                              ? `${basePath}/admin/events/${Array.isArray(eventId) ? eventId[0] : eventId}/results/print/rank-per-judge?phase=${selectedViewPhase}`
-                              : `${basePath}/admin/events/${Array.isArray(eventId) ? eventId[0] : eventId}/results/print/rank-per-judge`;
-                            window.open(url, '_blank');
+                            setRankPerJudgeDialog(false);
+                            setRankPerJudgePrintOpen(true);
                           }}
                           aria-label="Print"
                           title="Print Rank per Judge"
@@ -301,24 +331,60 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                       </DialogFooter>
                     </DialogContent>
                   </Dialog>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label="Print"
-                    title="Print Rank per Judge"
-                    onClick={() => {
-                      const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
-                      const url = event?.hasTwoPhases 
-                        ? `${basePath}/admin/events/${Array.isArray(eventId) ? eventId[0] : eventId}/results/print/rank-per-judge?phase=${selectedViewPhase}`
-                        : `${basePath}/admin/events/${Array.isArray(eventId) ? eventId[0] : eventId}/results/print/rank-per-judge`;
-                      window.open(url, '_blank');
-                    }}
-                  >
-                    <Printer />
-                  </Button>
+                  <Dialog open={rankPerJudgePrintOpen} onOpenChange={setRankPerJudgePrintOpen}>
+                    <DialogTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label="Print"
+                        title="Print Rank per Judge"
+                      >
+                        <Printer />
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="w-full max-w-md">
+                      <DialogHeader>
+                        <DialogTitle>What should the printed rank per judge show?</DialogTitle>
+                      </DialogHeader>
+                      <div className="space-y-2 pt-1">
+                        <Button
+                          variant="outline"
+                          className="w-full justify-start text-left h-auto py-2"
+                          onClick={() => {
+                            openRankPerJudgePrint("all");
+                            setRankPerJudgePrintOpen(false);
+                          }}
+                        >
+                          <span className="flex flex-col items-start gap-0.5">
+                            <span className="text-sm font-medium">Every contestant</span>
+                            <span className="text-xs font-normal text-muted-foreground">
+                              The full list, in rank order.
+                            </span>
+                          </span>
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="w-full justify-start text-left h-auto py-2"
+                          onClick={() => {
+                            openRankPerJudgePrint("top");
+                            setRankPerJudgePrintOpen(false);
+                          }}
+                        >
+                          <span className="flex flex-col items-start gap-0.5">
+                            <span className="text-sm font-medium">Top per gender category</span>
+                            <span className="text-xs font-normal text-muted-foreground">
+                              Only the top {event?.finalistsCount ?? 5} of each category, so the
+                              winners are easy to tell apart.
+                            </span>
+                          </span>
+                        </Button>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </div>
             </Card>
+            )}
             {/* Contestant Rank */}
             <Card className="w-full p-1 rounded shadow-none">
               <div className="flex flex-row items-center justify-between gap-2 p-1">
@@ -351,7 +417,8 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                 </div>
               </div>
             </Card>
-            {/* Overall Rank */}
+            {/* Overall Rank - pageants only */}
+            {isPageant && (
             <Card className="w-full p-1 rounded shadow-none">
               <div className="flex flex-row items-center justify-between gap-2 p-1">
                 <div className="flex flex-row items-center gap-1">
@@ -381,11 +448,8 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                       <DialogFooter>
                         <Button
                           onClick={() => {
-                            const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
-                            const url = event?.hasTwoPhases 
-                              ? `${basePath}/admin/events/${Array.isArray(eventId) ? eventId[0] : eventId}/results/print/final-rank?phase=${selectedViewPhase}`
-                              : `${basePath}/admin/events/${Array.isArray(eventId) ? eventId[0] : eventId}/results/print/final-rank`;
-                            window.open(url, '_blank');
+                            setFinalRankDialog(false);
+                            setPrintChoiceOpen(true);
                           }}
                           aria-label="Print"
                           title={`Print ${rankTitle}`}
@@ -395,24 +459,60 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                       </DialogFooter>
                     </DialogContent>
                   </Dialog>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label="Print"
-                    title={`Print ${event?.hasTwoPhases ? (selectedViewPhase === "PRELIMINARY" ? "Preliminary" : "Final") : "Final"} Rank`}
-                    onClick={() => {
-                      const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
-                      const url = event?.hasTwoPhases 
-                        ? `${basePath}/admin/events/${Array.isArray(eventId) ? eventId[0] : eventId}/results/print/final-rank?phase=${selectedViewPhase}`
-                        : `${basePath}/admin/events/${Array.isArray(eventId) ? eventId[0] : eventId}/results/print/final-rank`;
-                      window.open(url, '_blank');
-                    }}
-                  >
-                    <Printer />
-                  </Button>
+                  <Dialog open={printChoiceOpen} onOpenChange={setPrintChoiceOpen}>
+                    <DialogTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label="Print"
+                        title={`Print ${event?.hasTwoPhases ? (selectedViewPhase === "PRELIMINARY" ? "Preliminary" : "Final") : "Final"} Rank`}
+                      >
+                        <Printer />
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="w-full max-w-md">
+                      <DialogHeader>
+                        <DialogTitle>What should the printed rank show?</DialogTitle>
+                      </DialogHeader>
+                      <div className="space-y-2 pt-1">
+                        <Button
+                          variant="outline"
+                          className="w-full justify-start text-left h-auto py-2"
+                          onClick={() => {
+                            openFinalRankPrint("all");
+                            setPrintChoiceOpen(false);
+                          }}
+                        >
+                          <span className="flex flex-col items-start gap-0.5">
+                            <span className="text-sm font-medium">Every contestant</span>
+                            <span className="text-xs font-normal text-muted-foreground">
+                              The full list, in rank order.
+                            </span>
+                          </span>
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="w-full justify-start text-left h-auto py-2"
+                          onClick={() => {
+                            openFinalRankPrint("top");
+                            setPrintChoiceOpen(false);
+                          }}
+                        >
+                          <span className="flex flex-col items-start gap-0.5">
+                            <span className="text-sm font-medium">Top per gender category</span>
+                            <span className="text-xs font-normal text-muted-foreground">
+                              Only the top {event?.finalistsCount ?? 5} of each category, so the
+                              winners are easy to tell apart.
+                            </span>
+                          </span>
+                        </Button>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </div>
             </Card>
+            )}
           </div>
           </>
         )}

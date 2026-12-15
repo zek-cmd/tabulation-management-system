@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { isMultiPhase, phaseLabel, phaseOptions, type EventPhase } from "@/lib/phases";
 import { awardPoints, type SpecialAwardRow } from "@/lib/specialAwards";
+import { AwardCriteriaPicker } from "@/components/AwardCriteriaPicker";
 import { Trophy, Edit, Trash2, Plus } from "lucide-react";
 
 type Event = {
@@ -19,6 +20,9 @@ type Event = {
   hasTwoPhases?: boolean;
   phases?: EventPhase[] | null;
   currentPhase?: string;
+  separateGenders?: boolean;
+  genderOrder?: string;
+  genders?: unknown;
 };
 
 type Contestant = {
@@ -47,12 +51,18 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPercentage, setNewPercentage] = useState("");
+  const [newBonus, setNewBonus] = useState("");
+  const [newCriteriaId, setNewCriteriaId] = useState("");
+  const [newSubCriteriaId, setNewSubCriteriaId] = useState("");
   const [newWinners, setNewWinners] = useState<number[]>([]);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<SpecialAwardRow | null>(null);
   const [editName, setEditName] = useState("");
   const [editPercentage, setEditPercentage] = useState("");
+  const [editBonus, setEditBonus] = useState("");
+  const [editCriteriaId, setEditCriteriaId] = useState("");
+  const [editSubCriteriaId, setEditSubCriteriaId] = useState("");
   const [editWinners, setEditWinners] = useState<number[]>([]);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -90,9 +100,11 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
   const toggleWinner = (list: number[], id: number) =>
     list.includes(id) ? list.filter((value) => value !== id) : [...list, id];
 
+  // A percentage of 0 is allowed: it means this award gives no bonus points.
   const isValidPercentage = (value: string) => {
+    if (value.trim() === "") return false;
     const parsed = Number(value);
-    return value.trim() !== "" && Number.isFinite(parsed) && parsed > 0 && parsed <= 100;
+    return Number.isFinite(parsed) && parsed >= 0 && parsed <= 100;
   };
 
   const handleAdd = async () => {
@@ -101,7 +113,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
       return;
     }
     if (!isValidPercentage(newPercentage)) {
-      toast.error("Enter a percentage between 0.1 and 100");
+      toast.error("Enter a percentage between 0 and 100");
       return;
     }
     if (newWinners.length === 0) {
@@ -120,6 +132,9 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
           percentage: Number(newPercentage),
           phase: selectedPhase,
           contestantIds: newWinners,
+          bonusPoints: Number(newBonus) || 0,
+          criteriaId: newCriteriaId ? Number(newCriteriaId) : 0,
+          subCriteriaId: newSubCriteriaId ? Number(newSubCriteriaId) : 0,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -127,10 +142,13 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
         toast.error(data?.error || "Failed to add the award");
         return;
       }
-      toast.success(`${newName.trim()} added - ${Number(newPercentage)} points to ${newWinners.length} candidate(s)`);
+      toast.success(`${newName.trim()} added - ${awardPoints(Number(newPercentage), Number(newBonus)).toFixed(2)} points to ${newWinners.length} candidate(s)`);
       setAddOpen(false);
       setNewName("");
       setNewPercentage("");
+      setNewBonus("");
+      setNewCriteriaId("");
+      setNewSubCriteriaId("");
       setNewWinners([]);
       fetchAwards();
     } catch {
@@ -144,6 +162,9 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
     setEditing(award);
     setEditName(award.name);
     setEditPercentage(String(award.percentage));
+    setEditBonus(award.bonusPoints ? String(award.bonusPoints) : "");
+    setEditCriteriaId(award.criteriaId ? String(award.criteriaId) : "");
+    setEditSubCriteriaId(award.subCriteriaId ? String(award.subCriteriaId) : "");
     setEditWinners([...award.contestantIds]);
     setEditOpen(true);
   };
@@ -155,7 +176,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
       return;
     }
     if (!isValidPercentage(editPercentage)) {
-      toast.error("Enter a percentage between 0.1 and 100");
+      toast.error("Enter a percentage between 0 and 100");
       return;
     }
     if (editWinners.length === 0) {
@@ -173,6 +194,9 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
           name: editName.trim(),
           percentage: Number(editPercentage),
           contestantIds: editWinners,
+          bonusPoints: Number(editBonus) || 0,
+          criteriaId: editCriteriaId ? Number(editCriteriaId) : 0,
+          subCriteriaId: editSubCriteriaId ? Number(editSubCriteriaId) : 0,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -273,6 +297,9 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
                 if (!open) {
                   setNewName("");
                   setNewPercentage("");
+                  setNewBonus("");
+                  setNewCriteriaId("");
+                  setNewSubCriteriaId("");
                   setNewWinners([]);
                 }
               }}
@@ -298,7 +325,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
                     <label className="text-sm font-medium">Percentage (added as points)</label>
                     <Input
                       type="number"
-                      min="0.1"
+                      min="0"
                       max="100"
                       step="0.1"
                       value={newPercentage}
@@ -306,8 +333,22 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
                       placeholder="5"
                     />
                     <p className="mt-1 text-xs text-muted-foreground">
-                      An award worth {newPercentage || "5"} adds {awardPoints(Number(newPercentage) || 5).toFixed(2)} points
-                      to the weighted score of each qualified candidate.
+                      An award worth {newPercentage || "5"} adds {awardPoints(Number(newPercentage) || 5, Number(newBonus)).toFixed(2)} points
+                      to the weighted score of each qualified candidate. 0 means no bonus points given.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">Bonus points</label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={newBonus}
+                      onChange={(e) => setNewBonus(e.target.value)}
+                      placeholder="0 (none)"
+                    />
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Added on top of the percentage. Leave 0 for none.
                     </p>
                   </div>
                   <div>
@@ -317,6 +358,28 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
                     </div>
                     {renderPicker(newWinners, (id) => setNewWinners((prev) => toggleWinner(prev, id)))}
                   </div>
+                  {event?.id && (
+                    <AwardCriteriaPicker
+                      eventId={event.id}
+                      phase={selectedPhase}
+                      selected={newWinners}
+                      onToggle={(id) => setNewWinners((prev) => toggleWinner(prev, id))}
+                      onSelectMany={(ids) =>
+                        setNewWinners((prev) =>
+                          ids.every((id) => prev.includes(id))
+                            ? prev.filter((id) => !ids.includes(id))
+                            : [...new Set([...prev, ...ids])]
+                        )
+                      }
+                      criteriaId={newCriteriaId}
+                      subCriteriaId={newSubCriteriaId}
+                      onCriteriaChange={setNewCriteriaId}
+                      onSubCriteriaChange={setNewSubCriteriaId}
+                      separateGenders={event.separateGenders}
+                      genderOrder={event.genderOrder}
+                      genders={event.genders}
+                    />
+                  )}
                   <div className="flex justify-end gap-2">
                     <Button variant="outline" onClick={() => setAddOpen(false)} disabled={saving}>
                       Cancel
@@ -350,7 +413,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
                       <Trophy className="w-4 h-4 text-amber-500" />
                       <span className="font-semibold">{award.name}</span>
                       <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                        +{awardPoints(award.percentage).toFixed(2)} pts
+                        +{awardPoints(award.percentage, award.bonusPoints).toFixed(2)} pts
                       </span>
                       {multiPhase && (
                         <span className="text-xs text-muted-foreground">{phaseLabel(phases, award.phase)}</span>
@@ -401,14 +464,29 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
               <label className="text-sm font-medium">Percentage (added as points)</label>
               <Input
                 type="number"
-                min="0.1"
+                min="0"
                 max="100"
                 step="0.1"
                 value={editPercentage}
                 onChange={(e) => setEditPercentage(e.target.value)}
               />
               <p className="mt-1 text-xs text-muted-foreground">
-                Adds {awardPoints(Number(editPercentage) || 0).toFixed(2)} points to each qualified candidate.
+                Adds {awardPoints(Number(editPercentage) || 0, Number(editBonus)).toFixed(2)} points to each qualified candidate.
+                {" "}0 means no bonus points given.
+              </p>
+            </div>
+            <div>
+              <label className="text-sm font-medium">Bonus points</label>
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={editBonus}
+                onChange={(e) => setEditBonus(e.target.value)}
+                placeholder="0 (none)"
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Added on top of the percentage. Leave 0 for none.
               </p>
             </div>
             <div>
@@ -418,6 +496,29 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
               </div>
               {renderPicker(editWinners, (id) => setEditWinners((prev) => toggleWinner(prev, id)))}
             </div>
+            {event?.id && (
+              <AwardCriteriaPicker
+                eventId={event.id}
+                phase={selectedPhase}
+                selected={editWinners}
+                onToggle={(id) => setEditWinners((prev) => toggleWinner(prev, id))}
+                onSelectMany={(ids) =>
+                  setEditWinners((prev) =>
+                    ids.every((id) => prev.includes(id))
+                      ? prev.filter((id) => !ids.includes(id))
+                      : [...new Set([...prev, ...ids])]
+                  )
+                }
+                award={editing}
+                criteriaId={editCriteriaId}
+                subCriteriaId={editSubCriteriaId}
+                onCriteriaChange={setEditCriteriaId}
+                onSubCriteriaChange={setEditSubCriteriaId}
+                separateGenders={event.separateGenders}
+                genderOrder={event.genderOrder}
+                genders={event.genders}
+              />
+            )}
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setEditOpen(false)} disabled={saving}>
                 Cancel

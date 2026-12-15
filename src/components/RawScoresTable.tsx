@@ -47,12 +47,16 @@ interface Event {
   finalistsCount?: number;
 }
 
-export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { judgeId: number; eventId?: number; tableClassName?: string; phase?: string }) {
+export function RawScoresTable({ judgeId, eventId, tableClassName, phase, selectableCriteria = false }: { judgeId: number; eventId?: number; tableClassName?: string; phase?: string; selectableCriteria?: boolean }) {
   const [raw, setRaw] = useState<RawScore[]>([]);
   const [criteria, setCriteria] = useState<Criteria[]>([]);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [event, setEvent] = useState<Event | null>(null);
   const [loading, setLoading] = useState(true);
+  // Columns the admin chose to keep on the printout. Null means "everything";
+  // the print page starts with every criteria ticked and lets the admin
+  // untick what they do not want printed.
+  const [tickedCriterionIds, setTickedCriterionIds] = useState<number[] | null>(null);
   // Grows whenever a judge saves scores for this event -> refetch below
   const realtimeVersion = useRealtimeData(eventId);
   // Destructure eventId from props to avoid ReferenceError
@@ -94,7 +98,7 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
     };
   }, [judgeId, eventId, phase, realtimeVersion]);
   if (loading) return <div className="text-center py-8">Loading raw scores...</div>;
-  const mainGroups = criteria
+  const allMainGroups = criteria
     .filter((c) => !c.parentId)
     .sort((a, b) => a.id - b.id)
     .map((main) => ({
@@ -103,6 +107,10 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
         .filter((sub) => sub.parentId === main.id)
         .sort((a, b) => a.id - b.id),
     }));
+  // Only the criteria the admin kept ticked are laid out as columns.
+  const mainGroups = tickedCriterionIds === null
+    ? allMainGroups
+    : allMainGroups.filter((main) => tickedCriterionIds.includes(main.id));
   const scoreMap: Record<string, number> = {};
   raw.forEach((s) => {
     scoreMap[`${s.contestantId}_${s.criteriaId}`] = s.value;
@@ -195,6 +203,46 @@ export function RawScoresTable({ judgeId, eventId, tableClassName, phase }: { ju
     .flat();
   return (
     <div className="overflow-x-auto">
+      {selectableCriteria && (() => {
+        // Everything starts ticked; unticking drops just that column from the sheet.
+        const ticked = tickedCriterionIds ?? allMainGroups.map((main) => main.id);
+        const toggle = (id: number) => {
+          const next = ticked.includes(id) ? ticked.filter((x) => x !== id) : [...ticked, id];
+          setTickedCriterionIds(next);
+        };
+        return (
+          <div className="no-print mb-3 rounded border border-neutral-300 p-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold">Which criteria to print</span>
+              <button
+                type="button"
+                className="rounded border border-neutral-400 px-2 py-0.5 text-xs hover:bg-neutral-100"
+                onClick={() => setTickedCriterionIds(ticked.length ? [] : allMainGroups.map((main) => main.id))}
+              >
+                {ticked.length ? "Clear all" : "Select all"}
+              </button>
+            </div>
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              {allMainGroups.map((main) => (
+                <li key={main.id} className="flex items-center gap-1.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={ticked.includes(main.id)}
+                    onChange={() => toggle(main.id)}
+                    className="h-3.5 w-3.5 accent-neutral-700"
+                  />
+                  <span>{main.name}</span>
+                </li>
+              ))}
+            </ul>
+            {ticked.length === 0 && (
+              <p className="mt-1 text-xs text-neutral-600">
+                Nothing ticked: tick at least one criteria so the sheet has columns.
+              </p>
+            )}
+          </div>
+        );
+      })()}
       <table className={tableClassName ? tableClassName : "min-w-full border-separate text-xs"} style={{ borderSpacing: 0 }}>
         <thead>
           <tr>

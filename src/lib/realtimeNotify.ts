@@ -91,3 +91,31 @@ export async function notifyJudgeViews(
     console.error("Failed to notify judge views:", error);
   }
 }
+
+// Tells one judge's open sheet that the admin unlocked or cleared one of their
+// finished criteria. The sheet needs this as its own message: a plain data
+// change refreshed the numbers but did not bring the criteria (and its boxes)
+// back on screen, so the judge saw nothing until they reloaded.
+// `subCriteriaIds` names the boxes the admin opened; empty means the whole
+// criteria, which is what an unlock without ticks means.
+export async function notifyCriteriaReopened(
+  req: NextRequest | undefined,
+  eventId: number | string | null | undefined,
+  judgeId: number | string | null | undefined,
+  criteriaId: number | string | null | undefined,
+  subCriteriaIds: number[] = []
+) {
+  if (!eventId || !judgeId || !criteriaId) return;
+
+  const basePath = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "");
+  const subs = subCriteriaIds.length ? `?subs=${subCriteriaIds.join(",")}` : "";
+  const url = `${resolveOrigin(req)}${basePath}/api/emit-criteria-reopened/${eventId}/${judgeId}/${criteriaId}${subs}`;
+
+  try {
+    await fetch(url);
+  } catch (error) {
+    // The reopen already happened in the database, so a failed notice must not
+    // undo it. The judge's next reload still shows the criteria as open.
+    console.error("Failed to notify criteria reopen:", error);
+  }
+}

@@ -12,6 +12,8 @@ import { Edit, Plus, Trash2, Users, AlertTriangle, Check } from "lucide-react";
 type Event = {
   id: number;
   name: string;
+  /** A pageant has representing groups, so the picker can tick a whole group */
+  eventType?: string;
 };
 
 type Penalty = {
@@ -170,12 +172,9 @@ export function PenaltyTab({ event }: PenaltyTabProps) {
   };
 
   // Ticking or unticking one contestant on a penalty saves straight away.
-  const toggleContestant = async (penalty: Penalty, contestantId: number) => {
-    const has = penalty.contestantIds.includes(contestantId);
-    const nextIds = has
-      ? penalty.contestantIds.filter((id) => id !== contestantId)
-      : [...penalty.contestantIds, contestantId];
-
+  // Saving the whole id list in one request is what the group buttons below use
+  // too, so "everyone from this barangay" is one save, not one per contestant.
+  const saveContestantIds = async (penalty: Penalty, nextIds: number[]) => {
     // Show the tick at once, then put it back if the save fails.
     setPenalties((current) =>
       current.map((p) => (p.id === penalty.id ? { ...p, contestantIds: nextIds } : p))
@@ -202,6 +201,44 @@ export function PenaltyTab({ event }: PenaltyTabProps) {
       toast.error("Failed to save the penalty list");
     }
   };
+
+  const toggleContestant = async (penalty: Penalty, contestantId: number) => {
+    const has = penalty.contestantIds.includes(contestantId);
+    const nextIds = has
+      ? penalty.contestantIds.filter((id) => id !== contestantId)
+      : [...penalty.contestantIds, contestantId];
+    await saveContestantIds(penalty, nextIds);
+  };
+
+  // One tap for a whole representing group: if anyone in it is still unticked,
+  // everybody gets ticked; once everyone is ticked, the group is cleared.
+  const toggleRepresentingGroup = async (penalty: Penalty, groupIds: number[]) => {
+    const allTicked = groupIds.every((id) => penalty.contestantIds.includes(id));
+    const nextIds = allTicked
+      ? penalty.contestantIds.filter((id) => !groupIds.includes(id))
+      : [...new Set([...penalty.contestantIds, ...groupIds])];
+    await saveContestantIds(penalty, nextIds);
+  };
+
+  // The representing groups of this pageant, A to Z, with the contestants under each.
+  const isPageant = (event.eventType ?? "PAGEANT") === "PAGEANT";
+  const representingGroups = (() => {
+    if (!isPageant) return [];
+    const byGroup = new Map<string, number[]>();
+    for (const c of contestants) {
+      // A contestant with no representing typed in is left out: there is no
+      // group label to offer, and they can still be ticked one by one.
+      const label = (c.grade || "").trim();
+      if (!label) continue;
+      if (!byGroup.has(label)) byGroup.set(label, []);
+      byGroup.get(label)!.push(c.id);
+    }
+    // One label alone is not a group to pick from, it is the whole list.
+    if (byGroup.size < 2) return [];
+    return [...byGroup.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([label, ids]) => ({ label, ids }));
+  })();
 
   return (
     <div className="h-full min-h-0 flex flex-col">
@@ -368,6 +405,56 @@ export function PenaltyTab({ event }: PenaltyTabProps) {
           <p className="text-xs text-muted-foreground flex-shrink-0">
             Tick the contestants who were given this penalty. A tick saves straight away.
           </p>
+          {assigning && representingGroups.length > 0 && (
+            <div className="flex-shrink-0 rounded border p-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold">Select all from a representing</span>
+                <button
+                  type="button"
+                  className="rounded border px-2 py-0.5 text-xs hover:bg-muted"
+                  onClick={() => {
+                    const allIds = contestants.map((c) => c.id);
+                    const allTicked = allIds.every((id) => assigning.contestantIds.includes(id));
+                    void saveContestantIds(
+                      assigning,
+                      allTicked ? [] : [...new Set([...assigning.contestantIds, ...allIds])]
+                    );
+                  }}
+                >
+                  {contestants.every((c) => assigning.contestantIds.includes(c.id)) ? "Clear all" : "Select all contestants"}
+                </button>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {representingGroups.map((group) => {
+                  const allTicked = group.ids.every((id) => assigning.contestantIds.includes(id));
+                  const someTicked = group.ids.some((id) => assigning.contestantIds.includes(id));
+                  return (
+                    <button
+                      key={group.label}
+                      type="button"
+                      onClick={() => void toggleRepresentingGroup(assigning, group.ids)}
+                      title={
+                        allTicked
+                          ? `Untick every contestant from ${group.label}`
+                          : `Tick every contestant from ${group.label}`
+                      }
+                      className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                        allTicked
+                          ? "border-green-400 bg-green-50 text-green-800"
+                          : someTicked
+                          ? "border-green-300 bg-green-50/40"
+                          : "hover:bg-muted/60"
+                      }`}
+                    >
+                      {allTicked && <Check className="mr-1 inline h-3 w-3" />}
+                      {group.label}
+                      <span className="ml-1 text-muted-foreground">({group.ids.length})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div data-keep-scroll="admin-penalty-rows" className="flex-1 min-h-0 overflow-y-auto py-2 space-y-1">
             {contestants.length === 0 ? (
               <div className="text-center py-6 text-muted-foreground">

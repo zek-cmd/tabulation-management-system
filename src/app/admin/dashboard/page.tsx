@@ -17,6 +17,8 @@ import { ScrollKeeper } from "@/components/ScrollKeeper";
 import { AdminChatFab } from "@/components/ChatPanel";
 import { GenderOrderSelect } from "@/components/GenderOrderSelect";
 import { RepresentingOrderSelect } from "@/components/RepresentingOrderSelect";
+import CriteriaScopeSelect from "@/components/CriteriaScopeSelect";
+import { parseCriteriaScope } from "@/lib/criteriaScope";
 import { parseGenderList } from "@/lib/gender";
 import { parseRepresentingOrder, representingLabelsFor } from "@/lib/representing";
 import { logoDisplaySrc } from "@/lib/logoUrl";
@@ -64,6 +66,10 @@ export default function AdminDashboard() {
   // Phases that already hold scores: these cannot be deleted
   const [editLockedPhases, setEditLockedPhases] = useState<string[]>([]);
   const [editSeparateGenders, setEditSeparateGenders] = useState(false);
+  // One criteria at a time on the judges' live sheet
+  const [editSubmitByCriteria, setEditSubmitByCriteria] = useState(false);
+  // Which criteria the judge's sheet shows in that mode. Empty means every one.
+  const [editSubmitCriteriaIds, setEditSubmitCriteriaIds] = useState<number[]>([]);
   // Gender labels for this event in display order, as "Mix,Male,Female".
   // The admin can add their own labels in the editor below.
   const [editGenderOrder, setEditGenderOrder] = useState("Male,Female,Mix");
@@ -138,6 +144,8 @@ export default function AdminDashboard() {
         setEditLogoUrl(fullEvent.logoUrl || null);
         setEditFinalistsCount(fullEvent.finalistsCount ? fullEvent.finalistsCount.toString() : "");
         setEditTieBreakingStrategy(fullEvent.tieBreakingStrategy || "INCLUDE_TIES");
+        setEditSubmitByCriteria(fullEvent.submitByCriteria === true);
+        setEditSubmitCriteriaIds(parseCriteriaScope(fullEvent.submitCriteriaIds));
       }
     } catch (error) {
       console.error("Failed to fetch event details:", error);
@@ -150,6 +158,8 @@ export default function AdminDashboard() {
       setEditRepresentingOrder([]);
       setEditFinalistsCount("");
       setEditTieBreakingStrategy("INCLUDE_TIES");
+      setEditSubmitByCriteria(false);
+      setEditSubmitCriteriaIds([]);
     }
 
     setEditFormError("");
@@ -219,7 +229,9 @@ export default function AdminDashboard() {
         genders: parseGenderList(editGenderOrder),
         representingOrder: editRepresentingOrder,
         finalistsCount: editFinalistsCount ? parseInt(editFinalistsCount) : undefined,
-        tieBreakingStrategy: editTieBreakingStrategy
+        tieBreakingStrategy: editTieBreakingStrategy,
+        submitByCriteria: editSubmitByCriteria,
+        submitCriteriaIds: editSubmitCriteriaIds
       }),
     });
     if (res.ok) {
@@ -287,6 +299,8 @@ export default function AdminDashboard() {
   const [newEventType, setNewEventType] = useState("PAGEANT");
   const [newFinalistsCount, setNewFinalistsCount] = useState("");
   const [newTieBreakingStrategy, setNewTieBreakingStrategy] = useState("INCLUDE_TIES");
+  // One criteria at a time on the judges' live sheet
+  const [newSubmitByCriteria, setNewSubmitByCriteria] = useState(false);
   const [formError, setFormError] = useState("");
   const handleAddEvent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -308,7 +322,8 @@ export default function AdminDashboard() {
         genderOrder: newGenderOrder,
         genders: parseGenderList(newGenderOrder),
         finalistsCount: newFinalistsCount ? parseInt(newFinalistsCount) : undefined,
-        tieBreakingStrategy: newTieBreakingStrategy
+        tieBreakingStrategy: newTieBreakingStrategy,
+        submitByCriteria: newSubmitByCriteria
       }),
     });
     if (res.ok) {
@@ -343,6 +358,7 @@ export default function AdminDashboard() {
       setNewGenderOrder("Male,Female,Mix");
       setNewFinalistsCount("");
       setNewTieBreakingStrategy("INCLUDE_TIES");
+      setNewSubmitByCriteria(false);
       setFormError("");
       toast.success('Event created successfully');
       const refreshed = await fetch(getApiUrl("/api/admin/events")).then(r => r.json());
@@ -990,6 +1006,8 @@ export default function AdminDashboard() {
                     <div>
                       <label className="text-sm font-medium">Institution Logo</label>
                       <div className="mt-2 flex items-center gap-3">
+                        {/* A hidden logo file is chosen here, so next/image cannot help */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={
                             newLogoPreview
@@ -1079,6 +1097,20 @@ export default function AdminDashboard() {
                         </p>
                       </div>
                     )}
+                    <div className="flex items-start space-x-2">
+                      <Switch
+                        id="submit-by-criteria"
+                        checked={newSubmitByCriteria}
+                        onCheckedChange={setNewSubmitByCriteria}
+                      />
+                      <label htmlFor="submit-by-criteria" className="text-sm font-medium leading-snug">
+                        Submit one criteria at a time
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          The judge fills every contestant for one main criteria, then submits it
+                          before moving to the next.
+                        </span>
+                      </label>
+                    </div>
                     <div className="flex items-center space-x-2">
                       <Switch
                         id="has-two-phases"
@@ -1282,6 +1314,8 @@ export default function AdminDashboard() {
                                 <div>
                                   <label className="text-sm font-medium">Institution Logo</label>
                                   <div className="mt-2 flex items-center gap-3">
+                                    {/* An uploaded logo, not known at build time */}
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
                                       src={logoDisplaySrc(editLogoUrl)}
                                       alt="Institution logo"
@@ -1424,6 +1458,36 @@ export default function AdminDashboard() {
                                     />
                                     <p className="text-xs text-muted-foreground">
                                       Used when a judge sorts the sheet by Representing.
+                                    </p>
+                                  </div>
+                                )}
+                                <div className="flex items-start space-x-2">
+                                  <Switch
+                                    id={`edit-allow-single-submit-${event.id}`}
+                                    checked={editSubmitByCriteria}
+                                    onCheckedChange={setEditSubmitByCriteria}
+                                  />
+                                  <label htmlFor={`edit-allow-single-submit-${event.id}`} className="text-sm font-medium leading-snug">
+                                    Quick submit, one contestant at a time
+                                    <span className="block text-xs font-normal text-muted-foreground">
+                                      Keeps the Submit button on each contestant&apos;s row beside the
+                                      Submit Score picker.
+                                    </span>
+                                  </label>
+                                </div>
+                                {false && (
+                                  <div className="space-y-1">
+                                    <label className="text-sm font-medium">
+                                      Which criteria the judge&apos;s sheet shows
+                                    </label>
+                                    <CriteriaScopeSelect
+                                      eventId={event.id}
+                                      value={editSubmitCriteriaIds}
+                                      onChange={setEditSubmitCriteriaIds}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                      Tick only the criteria scored at this stage. Leave all unticked to go
+                                      through every criteria.
                                     </p>
                                   </div>
                                 )}

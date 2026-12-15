@@ -60,6 +60,11 @@ export async function POST(req: NextRequest) {
       await tx.scoreSubmission.deleteMany({
         where: { eventId, judgeId: { in: judgeIds }, phase },
       });
+      // Criteria closed one-by-one open again too, so the judge starts from the
+      // first criteria instead of being left with nothing to fill in.
+      await tx.criteriaSubmission.deleteMany({
+        where: { eventId, judgeId: { in: judgeIds }, phase },
+      });
       return scoreResult.count;
     });
 

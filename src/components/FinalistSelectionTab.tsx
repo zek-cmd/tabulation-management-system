@@ -44,6 +44,9 @@ interface FinalistSelectionTabProps {
 export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabProps) {
   // This event's own gender labels, in the admin's chosen order.
   const eventGenders = parseGenderList(event.genders ?? event.genderOrder);
+  // A plain text copy of that list, so the effect below can depend on its
+  // contents instead of on a fresh array built every render.
+  const eventGendersJson = JSON.stringify(eventGenders);
   const [loading, setLoading] = useState(true);
   const [contestants, setContestants] = useState<ContestantWithScore[]>([]);
   const [selectedFinalists, setSelectedFinalists] = useState<number[]>([]);
@@ -53,6 +56,8 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
   // Fetch contestants and their preliminary scores
   useEffect(() => {
     const fetchData = async () => {
+      // The gender labels for this run, read back from the stable text copy above
+      const eventGenderList = JSON.parse(eventGendersJson) as string[];
       setLoading(true);
       try {
         // Get contestants
@@ -132,7 +137,7 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
           };
 
           // Each gender in the event's list is ranked and selected separately
-          for (const gender of eventGenders) {
+          for (const gender of eventGenderList) {
             const group = processGenderGroup(contestantsWithScores.filter(c => canonicalGender(c.contestant.sex) === gender));
             if (group.length === 0) continue;
             allRanked.push(...group);
@@ -200,7 +205,7 @@ export function FinalistSelectionTab({ event, onSuccess }: FinalistSelectionTabP
     };
 
     fetchData();
-  }, [event.id, event.finalistsCount, event.separateGenders]);
+  }, [event, eventGendersJson]);
 
   const handleFinalistToggle = (contestantId: number) => {
     const contestant = contestants.find(c => c.contestant.id === contestantId);

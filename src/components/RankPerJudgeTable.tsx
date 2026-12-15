@@ -34,6 +34,10 @@ interface Contestant {
 interface RankPerJudgeTableProps {
   eventId?: number;
   phase?: string;
+  /** "top" keeps only the strongest few of each gender group, for printing. */
+  show?: "all" | "top";
+  /** How many per gender group when show is "top". */
+  topCount?: number;
   eventSettings?: {
     separateGenders: boolean;
     genderOrder?: string;
@@ -47,7 +51,7 @@ interface RankPerJudgeTableProps {
   } | null;
 }
 
-export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, phase = "PRELIMINARY", eventSettings }) => {
+export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, phase = "PRELIMINARY", eventSettings, show = "all", topCount }) => {
   const [loading, setLoading] = useState(true);
   const [scores, setScores] = useState<RawScore[]>([]);
   const [judges, setJudges] = useState<Judge[]>([]);
@@ -60,18 +64,24 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
   const [penaltyOwners, setPenaltyOwners] = useState<Map<number, number[]>>(new Map());
   // The judges' own ranks are just their placing, so the awards and penalties
   // are added where the contestant's weighted score and final score are shown.
-  const phaseAwards = awardsForPhase(awards, phase);
+  // A one-phase contest keeps every award; a two-phase one uses this phase only.
+  const phaseAwards = eventSettings?.hasTwoPhases
+    ? awardsForPhase(awards, phase)
+    : awards;
 
   // Grows whenever a judge saves scores -> refetch below
   const realtimeVersion = useRealtimeData(eventId);
 
   useEffect(() => {
     if (!eventId) return;
-    fetch(getApiUrl(`/api/admin/special-awards?eventId=${eventId}&phase=${phase}`))
+    // A one-phase contest has no prelim/final split, so its awards are fetched
+    // whole: filtering them by a phase name would hide an award saved under one.
+    const phaseQuery = eventSettings?.hasTwoPhases ? `&phase=${phase}` : "";
+    fetch(getApiUrl(`/api/admin/special-awards?eventId=${eventId}${phaseQuery}`))
       .then((res) => (res.ok ? res.json() : []))
       .then((data: SpecialAwardRow[]) => setAwards(Array.isArray(data) ? data : []))
       .catch(() => setAwards([]));
-  }, [eventId, phase, realtimeVersion]);
+  }, [eventId, phase, realtimeVersion, eventSettings?.hasTwoPhases]);
 
   // Penalties come from the admin's own list, so a change there shows up here.
   useEffect(() => {
@@ -252,7 +262,11 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
   let contestantRows: RankRow[] | null;
   let genderContestantRows: Map<string, RankRow[]> | null = null;
 
-  if (eventSettings?.separateGenders) {
+  // "Top per category" groups by gender even when the event does not separate
+  // judging, so each category is ranked and trimmed on its own.
+  const groupByGender = Boolean(eventSettings?.separateGenders) || show === "top";
+
+  if (groupByGender) {
     // Separate by gender - each group is ranked on its own
     genderContestantRows = new Map();
 
@@ -275,8 +289,14 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
   }
 
   // Helper function to render a ranking table
-  const renderRankingTable = (rows: RankRow[] | undefined | null, title?: string) => {
-    if (!rows) return null;
+  const renderRankingTable = (rowsIn: RankRow[] | undefined | null, title?: string) => {
+    if (!rowsIn) return null;
+    // "Top per category" trims each gender group to its strongest few, so a
+    // printed pageant sheet reads winners apart from the full list of names.
+    // A finalists count of 0 (never filled in) must not trim the list away.
+    const configuredTop = eventSettings?.finalistsCount ?? 0;
+    const limit = topCount && topCount > 0 ? topCount : (configuredTop > 0 ? configuredTop : 5);
+    const rows = show === "top" ? rowsIn.slice(0, limit) : rowsIn;
 
     return (
       <div className="mb-6">
@@ -351,7 +371,7 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
 
   return (
     <div>
-      {eventSettings?.separateGenders ? (
+      {groupByGender ? (
         <>
           {genderGroupsFor(eligibleContestants.map(c => c.sex), eventSettings?.genderOrder, eventSettings?.genders).map(key => {
             const rows = genderContestantRows?.get(key);

@@ -55,6 +55,14 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await prisma.$transaction(async (tx) => {
+      // Which criteria this contestant had numbers in, read before the delete so
+      // those criteria can be reopened: on a one-criteria-at-a-time event their
+      // criteria must not stay closed while one of its rows is empty.
+      const affectedCriteria = await tx.score.findMany({
+        where: { judgeId, eventId, contestantId, phase },
+        select: { criteriaId: true },
+        distinct: ["criteriaId"],
+      });
       // Only this judge's numbers for this one contestant, in this phase.
       const cleared = await tx.score.deleteMany({
         where: { judgeId, eventId, contestantId, phase },
@@ -63,6 +71,20 @@ export async function POST(req: NextRequest) {
       await tx.scoreSubmission.deleteMany({
         where: { judgeId, eventId, contestantId, phase },
       });
+      // The parent criteria of the rows that changed open again as well, so the
+      // judge can fill that contestant back in.
+      if (affectedCriteria.length) {
+        const mainIds = await tx.criteria.findMany({
+          where: { id: { in: affectedCriteria.map(c => c.criteriaId) } },
+          select: { id: true, parentId: true },
+        });
+        const parentIds = mainIds
+          .map(c => c.parentId ?? c.id)
+          .filter((id): id is number => typeof id === "number");
+        await tx.criteriaSubmission.deleteMany({
+          where: { judgeId, eventId, phase, criteriaId: { in: parentIds } },
+        });
+      }
       return cleared.count;
     });
 

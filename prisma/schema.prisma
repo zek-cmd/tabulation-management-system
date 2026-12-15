@@ -39,6 +39,15 @@ model Event {
   // as JSON: ["Brgy. San Juan","Brgy. Balanga"]. Groups not listed here follow
   // alphabetically after the listed ones. Null means "use A to Z".
   representingOrder Json?
+  // When true the judges' live sheet shows one main criteria at a time: they
+  // fill it for every contestant, then submit the whole criteria at once and
+  // move on to the next one. Off means one sheet with every criteria, submitted
+  // one contestant at a time.
+  submitByCriteria Boolean  @default(false)
+  // The main criteria the judge's sheet shows when `submitByCriteria` is on,
+  // as JSON: [12,15]. Null or empty means every criteria. This covers the part
+  // of a pageant where only two or three criteria are being scored.
+  submitCriteriaIds Json?
   finalistsCount Int       @default(0)
   tieBreakingStrategy TieBreakingStrategy @default(INCLUDE_TIES)
   minScorePercent Int     @default(70) // Judges may never score below this share of a criteria's weight
@@ -48,6 +57,7 @@ model Event {
   scores      Score[]
   manualFinalistSelections ManualFinalistSelection[]
   scoreSubmissions ScoreSubmission[]
+  criteriaSubmissions CriteriaSubmission[]
   specialAwards SpecialAward[]
   specialAwardWinners SpecialAwardWinner[]
   penalties   Penalty[]
@@ -80,6 +90,10 @@ model Contestant {
   // null. Free text now, because events may define their own genders.
   sex     String?
   grade   String? // Who the contestant represents (e.g. "BSIT - 3A")
+  // Ticked by the admin when the contestant does not show up. An absent
+  // contestant is left off every judge's scoring sheet; their old scores are
+  // kept, so unticking brings the row back as it was.
+  absent  Boolean @default(false)
   durationSeconds Int? // Official performance length, shown on the contestants list
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
   eventId Int
@@ -105,6 +119,7 @@ model Judge {
   lockedFinal Boolean @default(false)
   lockedPhases Json?
   scoreSubmissions ScoreSubmission[]
+  criteriaSubmissions CriteriaSubmission[]
   chatThread       ChatThread?
 
   @@map("judge")
@@ -123,6 +138,7 @@ model Criteria {
   subCriterias Criteria[] @relation("SubCriteria")
   autoAssignToAllContestants Boolean @default(false)
   scores     Score[]
+  criteriaSubmissions CriteriaSubmission[]
 
   @@unique([identifier, eventId, phase])
   // The criteria tab and every score/print page load one event's criteria for
@@ -172,6 +188,37 @@ model ScoreSubmission {
   // the admin's reset buttons do.
   @@index([eventId, judgeId, phase])
   @@map("score_submission")
+}
+
+// Only used on events set up to submit one main criteria at a time: one row per
+// main criteria a judge has finished for a phase. The judge's sheet shows the
+// first criteria of that phase that has no row here yet.
+model CriteriaSubmission {
+  id         Int      @id @default(autoincrement())
+  judge      Judge    @relation(fields: [judgeId], references: [id], onDelete: Cascade)
+  judgeId    Int
+  event      Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId    Int
+  criteria   Criteria @relation(fields: [criteriaId], references: [id], onDelete: Cascade)
+  criteriaId Int
+  phase      String   @default("PRELIMINARY")
+  submittedAt DateTime @default(now())
+  // Set when the admin unlocks this criteria for this judge: the row stays (so
+  // it is still known as "submitted once") but the criteria is open again for
+  // them to edit. It goes back to null when they submit it once more.
+  reopenedAt DateTime?
+  // Which sub-criteria the admin cleared when reopening, if they ticked only
+  // some. Null means the whole criteria was reopened.
+  reopenSubCriteriaIds Json?
+  // The boxes the judge actually submitted. Only these lock on their sheet, so
+  // submitting one sub-criteria never freezes the rest of that criteria.
+  // Null on older rows means the whole criteria was submitted.
+  submittedSubCriteriaIds Json?
+
+  @@unique([judgeId, criteriaId, phase])
+  // Read as "what this judge has finished in this phase" on every sheet load.
+  @@index([eventId, judgeId, phase])
+  @@map("criteria_submission")
 }
 
 // One conversation between a judge and the admin. There is exactly one per
@@ -233,6 +280,13 @@ model SpecialAward {
   eventId    Int
   name       String
   percentage Float
+  // Extra points on top of the percentage. Zero means none.
+  bonusPoints Float   @default(0)
+  // The criteria the award is judged on, so the admin can tick the strongest
+  // candidates inside it instead of picking names by hand. Both are optional:
+  // an award with neither criteria stays a plain hand-picked award.
+  criteriaId   Int?
+  subCriteriaId Int?
   // The phase the bonus is added in, so a preliminary award does not carry over.
   phase      String   @default("PRELIMINARY")
   createdAt  DateTime @default(now())

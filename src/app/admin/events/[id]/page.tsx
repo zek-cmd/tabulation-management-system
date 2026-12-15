@@ -17,6 +17,7 @@ import { withPhaseLock, type LockedPhaseMap } from "@/lib/judgeLocks";
 import { isMultiPhase, phaseOptions, phaseRoundLabel, storedPhases } from "@/lib/phases";
 import { RawScoresTable } from "@/components/RawScoresTable";
 import { SubmittedScoresUnlock } from "@/components/SubmittedScoresUnlock";
+import { FinishedCriteriaUnlock } from "@/components/FinishedCriteriaUnlock";
 import { useRealtimeData } from "@/lib/useRealtimeData";
 import { ContestantsTab } from "@/components/ContestantsTab";
 import { JudgesTab } from "@/components/JudgesTab";
@@ -54,6 +55,9 @@ type Event = {
   separateTalent: boolean;
   finalistsCount: number;
   tieBreakingStrategy?: string;
+  // Labels the top candidate lists are grouped by, on a pageant
+  genderOrder?: string;
+  genders?: unknown;
 };
 
 type Judge = {
@@ -562,6 +566,15 @@ export default function EventDetailsPage() {
                 {selectedJudge && (
                   <div data-keep-scroll="admin-event-sheet" className="sheet-surface flex-1 overflow-y-auto rounded-md border p-2 space-y-4">
                     <RawScoresTable judgeId={selectedJudge.id} eventId={parseInt(Array.isArray(id) ? id[0] : id!)} phase={selectedPhase} />
+                    <div>
+                      <FinishedCriteriaUnlock
+                        judgeId={selectedJudge.id}
+                        judgeName={selectedJudge.name}
+                        eventId={parseInt(Array.isArray(id) ? id[0] : id!)}
+                        phase={selectedPhase}
+                        refreshKey={realtimeVersion}
+                      />
+                    </div>
                     <div className="border-t pt-3">
                       <SubmittedScoresUnlock
                         judgeId={selectedJudge.id}

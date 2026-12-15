@@ -69,6 +69,33 @@ export async function POST(req: NextRequest) {
       );
     }
   }
+  // A criteria the judge already finished is closed as a whole: nothing inside
+  // it may be rewritten through this route. Only the admin can reopen it, which
+  // is what the "Finished criteria" panel on the Raw Scores page does.
+  const doneCriteria = await prisma.criteriaSubmission.findMany({
+    where: { judgeId: Number(judgeId), eventId: Number(eventId), phase: scorePhase, reopenedAt: null },
+    select: { criteriaId: true },
+  });
+  if (doneCriteria.length) {
+    const doneIds = new Set(doneCriteria.map(d => d.criteriaId));
+    const touchedIds = [...new Set((scores as { subCriteriaId: number }[]).map(s => Number(s.subCriteriaId)))];
+    const parents = await prisma.criteria.findMany({
+      where: { id: { in: touchedIds } },
+      select: { id: true, parentId: true },
+    });
+    const mainOf = new Map(parents.map(c => [c.id, c.parentId]));
+    const blocked = touchedIds.filter(id => {
+      const main = mainOf.get(id);
+      // A sub-criteria belongs to its main criteria; a main criteria is its own.
+      return doneIds.has(main ?? id) || doneIds.has(id);
+    });
+    if (blocked.length) {
+      return NextResponse.json(
+        { error: "That criteria is already submitted and locked. Ask the admin to unlock it." },
+        { status: 400 }
+      );
+    }
+  }
   // Every saved value must be at least the event's minimum share of its own criteria's weight.
   const eventSettings = await prisma.event.findUnique({
     where: { id: Number(eventId) },

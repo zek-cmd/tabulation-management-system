@@ -12,6 +12,7 @@ import { parseGenderList, sexSortOrderWith } from "@/lib/gender";
 import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
 import { compareByRepresentingThenNumber } from "@/lib/representing";
 import { Edit, Trash2, Plus, Users, X } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 
 type Contestant = {
   id: number;
@@ -20,6 +21,7 @@ type Contestant = {
   sex?: string;
   grade?: string;
   durationSeconds?: number | null;
+  absent?: boolean;
 };
 
 type Event = {
@@ -193,6 +195,32 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
     } else {
       setAddContestantError("Failed to add contestant");
       toast.error("Failed to add contestant");
+    }
+  };
+
+  // The absent switch on a row. An absent contestant disappears from every
+  // judge's sheet, so one tick is all the admin needs on the spot - no form.
+  const handleToggleAbsent = async (contestant: Contestant, absent: boolean) => {
+    // Show the new state at once, then put the old one back if the save fails.
+    setContestants(prev => prev.map(c => (c.id === contestant.id ? { ...c, absent } : c)));
+    const res = await fetch(getApiUrl(`/api/admin/contestants/${contestant.id}`), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        number: contestant.number,
+        name: contestant.name,
+        sex: contestant.sex || "",
+        grade: contestant.grade || "",
+        durationSeconds: contestant.durationSeconds ?? null,
+        absent,
+      }),
+    });
+    if (res.ok) {
+      toast.success(absent ? `#${contestant.number} marked absent` : `#${contestant.number} marked present`);
+      fetchContestants();
+    } else {
+      setContestants(prev => prev.map(c => (c.id === contestant.id ? { ...c, absent: !absent } : c)));
+      toast.error("Could not update the contestant");
     }
   };
 
@@ -373,13 +401,26 @@ export function ContestantsTab({ event }: ContestantsTabProps) {
         ) : (
           <div className="space-y-2">
             {sortedContestants.map(contestant => (
-              <div key={contestant.id} className="flex items-center justify-between p-3 border rounded">
+              <div key={contestant.id} className={`flex items-center justify-between p-3 border rounded ${contestant.absent ? "opacity-60 bg-muted/40" : ""}`}>
                 <div>
                   <span className="font-semibold">#{contestant.number} {contestant.name}</span>
                   {isPageant && contestant.sex && <span className="text-sm text-muted-foreground ml-2">({contestant.sex})</span>}
                   {isPageant && contestant.grade && <span className="text-sm text-muted-foreground ml-2">• {contestant.grade}</span>}
+                  {contestant.absent && (
+                    <span className="ml-2 inline-block rounded bg-destructive/10 px-1.5 py-0.5 text-[11px] font-semibold text-destructive align-middle">
+                      Absent
+                    </span>
+                  )}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <Switch
+                      checked={!!contestant.absent}
+                      onCheckedChange={checked => { void handleToggleAbsent(contestant, checked); }}
+                      aria-label={`Mark #${contestant.number} absent`}
+                    />
+                    <span className="text-xs text-muted-foreground">Absent</span>
+                  </label>
                   <Button
                     variant="outline"
                     size="sm"

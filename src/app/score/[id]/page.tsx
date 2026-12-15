@@ -1,9 +1,10 @@
 "use client";
 import { getApiUrl } from "@/lib/api";
 import { isPhaseLocked, withPhaseLock, type LockedPhaseMap } from "@/lib/judgeLocks";
+import { criteriaInScope } from "@/lib/criteriaScope";
 import { isMultiPhase, phaseRoundLabel, phaseOptions, storedPhases, type EventPhase } from "@/lib/phases";
 import { minScoreFor, DEFAULT_MIN_SCORE_PERCENT } from "@/lib/scoreLimits";
-import { canonicalGender, genderGroupLabel, genderGroupsFor, genderOrderList, genderKey, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
+import { canonicalGender, genderGroupLabel, genderGroupsFor, genderOrderList, genderKey, OTHER_GENDER, sexRowClass, sexSortOrderWith, sexTag } from "@/lib/gender";
 import { compareByNumberThenName, compareContestantNames } from "@/lib/contestantSort";
 import { compareByRepresentingThenNumber } from "@/lib/representing";
 
@@ -13,6 +14,8 @@ import { Fragment, useEffect, useState, useCallback, useRef, type FocusEvent } f
 import { connectJudgeSocket, disconnectJudgeSocket, joinEventRoom, markJudgeOffline, reconnectJudgeSocket, claimJudgeSession, getJudgeSessionId, JUDGE_SESSION_CONFLICT_EVENT } from "@/lib/judgeSocket";
 import { JudgeChatFab } from "@/components/ChatPanel";
 import { ScoreKeypad, hitsKeypadCloseGuard, type ScoreKeypadKey } from "@/components/ScoreKeypad";
+import { CriteriaSubmitDialog } from "@/components/CriteriaSubmitDialog";
+import { Confetti } from "@/components/Confetti";
 import { useParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,8 +34,8 @@ import { toast } from "sonner";
 import { ArrowDownAZ, ArrowUpDown, CheckCircle2, Moon, Sun } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-// How long the "Scores submitted" overlay stays up (the countdown ring uses the same time)
-const SUBMITTED_OVERLAY_MS = 3000;
+// How long the confetti burst lives after a submit
+const CONFETTI_MS = 2200;
 
 interface Contestant {
   id: number;
@@ -40,6 +43,7 @@ interface Contestant {
   name: string;
   sex?: string;
   grade?: string;
+  absent?: boolean;
 }
 
 interface Criteria {
@@ -64,7 +68,7 @@ interface Score {
 export default function JudgeScorePage() {
   const params = useParams();
   const judgeId = params?.id;
-  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; genderOrder?: string; genders?: unknown; representingOrder?: unknown; eventType?: string; separateTalent: boolean; hasTwoPhases: boolean; phases?: EventPhase[] | null; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number } | null>(null);
+  const [event, setEvent] = useState<{ id: number; name: string; currentPhase: string; separateGenders: boolean; genderOrder?: string; genders?: unknown; representingOrder?: unknown; eventType?: string; separateTalent: boolean; hasTwoPhases: boolean; phases?: EventPhase[] | null; finalistsCount: number | null; tieBreakingStrategy?: string; minScorePercent?: number; submitByCriteria?: boolean; submitCriteriaIds?: unknown } | null>(null);
   const [judge, setJudge] = useState<{ id: number; name: string; number: number; lockedPreliminary: boolean; lockedFinal: boolean; lockedPhases?: LockedPhaseMap | null } | null>(null);
   const [contestants, setContestants] = useState<Contestant[]>([]);
   const [filteredContestants, setFilteredContestants] = useState<Contestant[]>([]);
@@ -137,10 +141,30 @@ export default function JudgeScorePage() {
       activeScoreInputRef.current = null;
     }, 200);
   }, [cancelKeypadHide]);
-  // True while the "Scores submitted" overlay with its countdown ring is showing
-  const [showSubmittedOverlay, setShowSubmittedOverlay] = useState(false);
+  // True while the confetti burst is on screen after a submit
+  const [showConfetti, setShowConfetti] = useState(false);
   // True while the "Are you sure?" dialog is open, waiting for the judge to press Yes
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  // Criteria-at-a-time mode: the main criteria this judge already submitted for
+  // this phase, and the confirm that closes the criteria being filled now.
+  const [criteriaDoneIds, setCriteriaDoneIds] = useState<Set<number>>(new Set());
+  // Criteria the admin reopened for THIS judge. They are shown again even when
+  // the event's ticked list leaves them out, which is how a specific judge gets
+  // temporary access without the admin editing the event.
+  const [reopenedCriteriaIds, setReopenedCriteriaIds] = useState<Set<number>>(new Set());
+  // Which boxes the admin opened inside a reopened criteria. An empty list for a
+  // criteria means the whole thing came back; a list means only those boxes did.
+  const [reopenedSubCriteria, setReopenedSubCriteria] = useState<Record<number, number[]>>({});
+  // Boxes that stay locked inside a partly unlocked criteria: the admin opened
+  // only some of its boxes, so the ones they did not name remain submitted.
+  const [reopenedLocked, setReopenedLocked] = useState<Record<number, number[] | null>>({});
+  // The boxes each finished criteria actually closed. A null entry means the
+  // whole criteria was submitted (an older row).
+  const [submittedSubCriteria, setSubmittedSubCriteria] = useState<Record<number, number[] | null>>({});
+  const [showSubmitAllConfirm, setShowSubmitAllConfirm] = useState(false);
+  // The picker where the judge ticks which criteria / sub-criteria to submit.
+  const [showCriteriaSubmit, setShowCriteriaSubmit] = useState(false);
+  const pendingAllRef = useRef<{ criteriaIds: number[]; scores: { contestantId: number; subCriteriaId: number; value: number }[] } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // The contestant being submitted, shown in the confirmation dialog
   const [pendingContestant, setPendingContestant] = useState<Contestant | null>(null);
@@ -159,20 +183,25 @@ export default function JudgeScorePage() {
   // so the notice still appears if the live message arrives while this screen is
   // reconnecting.
   const lockedAgoRef = useRef<Set<number> | null>(null);
+  // The criteria this judge had finished on the previous load, so a criteria the
+  // admin reopens (unlock or clear) can be announced on this screen.
+  const doneCriteriaAgoRef = useRef<Set<number> | null>(null);
   // The reload effect runs when a live change arrives, so it must never re-run
   // just because a new list object was set. These refs keep the latest values.
   const resetIdsRef = useRef<Set<number>>(new Set());
   resetIdsRef.current = resetIds;
   const contestantsRef = useRef(contestants);
+  const criteriaRef = useRef(criteria);
+  criteriaRef.current = criteria;
   contestantsRef.current = contestants;
   // True once the judge has submitted every visible contestant, which locks the whole screen
   const [allSubmitted, setAllSubmitted] = useState(false);
-  // The overlay hides itself after a few seconds; its ring animation is set to the same length.
+  // The confetti hides itself after a couple of seconds.
   useEffect(() => {
-    if (!showSubmittedOverlay) return;
-    const timer = setTimeout(() => setShowSubmittedOverlay(false), SUBMITTED_OVERLAY_MS);
+    if (!showConfetti) return;
+    const timer = setTimeout(() => setShowConfetti(false), CONFETTI_MS);
     return () => clearTimeout(timer);
-  }, [showSubmittedOverlay]);
+  }, [showConfetti]);
 
   // Theme toggle function
   const toggleTheme = () => {
@@ -367,13 +396,18 @@ export default function JudgeScorePage() {
 
       const allContestants = await contestantsRes.json();
       setContestants(allContestants);
+      // An absent contestant is left off the sheet. Their saved scores stay in
+      // the database, so marking them present again brings the row back as it was.
+      const presentContestants = Array.isArray(allContestants)
+        ? allContestants.filter((c: Contestant) => !c.absent)
+        : allContestants;
 
       // Apply finalist filtering if in final phase and conditions are met
       if (eventData[0].currentPhase === storedPhases(eventData[0]).at(-1)?.id && eventData[0].hasTwoPhases && eventData[0].finalistsCount) {
-        const finalists = await determineFinalists(foundJudge.eventId, eventData[0].finalistsCount, eventData[0].separateGenders, allContestants, eventData[0].tieBreakingStrategy);
+        const finalists = await determineFinalists(foundJudge.eventId, eventData[0].finalistsCount, eventData[0].separateGenders, presentContestants, eventData[0].tieBreakingStrategy);
         setFilteredContestants(finalists);
       } else {
-        setFilteredContestants(allContestants);
+        setFilteredContestants(presentContestants);
       }
 
       const criteriaRes = await fetch(getApiUrl(`/api/admin/criteria?eventId=${foundJudge.eventId}&phase=${eventData[0]?.currentPhase || 'PRELIMINARY'}`));
@@ -442,6 +476,49 @@ export default function JudgeScorePage() {
     const handleDataChanged = (data: { eventId: number; type: string }) => {
       console.log("Admin data change received:", data);
       // Pull fresh contestants, judges and criteria without a page refresh
+      setDataVersion(v => v + 1);
+    };
+
+    // The admin unlocked or cleared one of this judge's finished criteria.
+    // A plain data change refreshed the numbers but did not put the criteria
+    // back on screen, so this has its own message: the criteria is taken off
+    // the "done" list and its opened boxes are remembered, then the sheet
+    // reloads so the boxes appear straight away - no page refresh needed.
+    const handleCriteriaReopened = (data: {
+      eventId: number;
+      judgeId: number;
+      criteriaId: number;
+      subCriteriaIds?: number[];
+    }) => {
+      if (!data) return;
+      if (judgeId && Number(judgeId) !== Number(data.judgeId)) return;
+      if (event?.id && Number(data.eventId) !== Number(event.id)) return;
+
+      const criteriaId = Number(data.criteriaId);
+      const openedSubs = Array.isArray(data.subCriteriaIds)
+        ? data.subCriteriaIds.map(v => Number(v)).filter(n => Number.isFinite(n) && n > 0)
+        : [];
+
+      setCriteriaDoneIds(prev => {
+        if (!prev.has(criteriaId)) return prev;
+        const next = new Set(prev);
+        next.delete(criteriaId);
+        return next;
+      });
+      setReopenedCriteriaIds(prev => new Set(prev).add(criteriaId));
+      setReopenedSubCriteria(prev => ({ ...prev, [criteriaId]: openedSubs }));
+      // The notice was just shown here, so the reload that follows must stay
+      // quiet about it: one message per reopen, never two.
+      if (doneCriteriaAgoRef.current) {
+        const next = new Set(doneCriteriaAgoRef.current);
+        next.delete(criteriaId);
+        doneCriteriaAgoRef.current = next;
+      }
+      toast.info("The admin reopened a criteria for you to edit again.", {
+        position: "bottom-center",
+      });
+      // The sheet reloads itself, so the reopened criteria and its boxes show
+      // up immediately instead of waiting for the next poll.
       setDataVersion(v => v + 1);
     };
 
@@ -556,6 +633,7 @@ export default function JudgeScorePage() {
     socket.on('phase-changed', handlePhaseChanged);
     socket.on('judge-lock-changed', handleJudgeLockChanged);
     socket.on('data-changed', handleDataChanged);
+    socket.on('criteria-reopened', handleCriteriaReopened);
     socket.on('contestant-reset', handleContestantReset);
     socket.on('scores-cleared', handleScoresCleared);
     socket.on('contestant-unlocked', handleContestantUnlocked);
@@ -574,6 +652,7 @@ export default function JudgeScorePage() {
       socket.off('phase-changed', handlePhaseChanged);
       socket.off('judge-lock-changed', handleJudgeLockChanged);
       socket.off('data-changed', handleDataChanged);
+      socket.off('criteria-reopened', handleCriteriaReopened);
       socket.off('contestant-reset', handleContestantReset);
       socket.off('scores-cleared', handleScoresCleared);
       socket.off('contestant-unlocked', handleContestantUnlocked);
@@ -606,12 +685,18 @@ export default function JudgeScorePage() {
   // Update filtered contestants when event changes
   useEffect(() => {
     if (!event || !contestants.length) return;
+    // Absent contestants never reach a judge's sheet.
+    const present = contestants.filter(c => !c.absent);
+    if (!present.length) {
+      setFilteredContestants([]);
+      return;
+    }
 
     if (event.currentPhase === storedPhases(event).at(-1)?.id && event.hasTwoPhases && event.finalistsCount) {
-      determineFinalists(event.id, event.finalistsCount, event.separateGenders, contestants, event.tieBreakingStrategy)
+      determineFinalists(event.id, event.finalistsCount, event.separateGenders, present, event.tieBreakingStrategy)
         .then(finalists => setFilteredContestants(finalists));
     } else {
-      setFilteredContestants(contestants);
+      setFilteredContestants(present);
     }
   }, [event, contestants, determineFinalists]);
 
@@ -673,6 +758,86 @@ export default function JudgeScorePage() {
         if (Array.isArray(subs)) {
           subs.forEach((s: { contestantId: number }) => submittedOnServer.add(Number(s.contestantId)));
           setSubmittedIds(new Set(submittedOnServer));
+        }
+      }
+
+      // On a one-criteria-at-a-time event, which main criteria are already
+      // finished. That is what decides which criteria the sheet shows.
+      const doneCriteriaRes = await fetch(getApiUrl(`/api/score/criteria?judgeId=${judgeId}&eventId=${event.id}&phase=${event.currentPhase}`));
+      if (doneCriteriaRes.ok) {
+        const donePayload = await doneCriteriaRes.json();
+        // Older builds answered with a bare list of ids; accept both shapes.
+        const doneList: number[] = Array.isArray(donePayload)
+          ? donePayload
+          : Array.isArray(donePayload?.doneIds)
+            ? donePayload.doneIds
+            : [];
+        const reopenedList: number[] = Array.isArray(donePayload?.reopenedIds)
+          ? donePayload.reopenedIds
+          : [];
+        // The boxes the admin opened inside each reopened criteria, so a
+        // reloaded sheet shows exactly those and not the whole block.
+        const reopenedSubMap: Record<number, number[]> = {};
+        if (Array.isArray(donePayload?.reopened)) {
+          (donePayload.reopened as { criteriaId: number; subCriteriaIds?: unknown }[]).forEach(row => {
+            const id = Number(row?.criteriaId);
+            if (!Number.isFinite(id)) return;
+            reopenedSubMap[id] = Array.isArray(row?.subCriteriaIds)
+              ? (row.subCriteriaIds as unknown[]).map(v => Number(v)).filter(n => Number.isFinite(n) && n > 0)
+              : [];
+          });
+        }
+        setReopenedSubCriteria(reopenedSubMap);
+        // The boxes still closed inside each partly unlocked criteria.
+        const reopenedLockedMap: Record<number, number[] | null> = {};
+        if (donePayload?.reopenedLocked && typeof donePayload.reopenedLocked === "object") {
+          Object.entries(donePayload.reopenedLocked as Record<string, unknown>).forEach(([key, value]) => {
+            const id = Number(key);
+            if (!Number.isFinite(id)) return;
+            reopenedLockedMap[id] = Array.isArray(value)
+              ? (value as unknown[]).map(v => Number(v)).filter(n => Number.isFinite(n) && n > 0)
+              : null;
+          });
+        }
+        setReopenedLocked(reopenedLockedMap);
+        // The boxes each finished criteria actually closed, so only those lock
+        // and the rest of that criteria stays open for the judge.
+        const submittedMap: Record<number, number[] | null> = {};
+        if (donePayload?.submitted && typeof donePayload.submitted === "object") {
+          Object.entries(donePayload.submitted as Record<string, unknown>).forEach(([key, value]) => {
+            const id = Number(key);
+            if (!Number.isFinite(id)) return;
+            submittedMap[id] = Array.isArray(value)
+              ? (value as unknown[]).map(v => Number(v)).filter(n => Number.isFinite(n) && n > 0)
+              : null;
+          });
+        }
+        setSubmittedSubCriteria(submittedMap);
+        if (Array.isArray(donePayload) || Array.isArray(donePayload?.doneIds)) {
+          const doneNow = new Set(doneList.map((id: number) => Number(id)));
+          setCriteriaDoneIds(doneNow);
+          // A criteria the admin unlocked or cleared for this judge. It stays on
+          // their sheet even when the event's ticked list does not include it,
+          // so the admin never has to change what the event shows.
+          setReopenedCriteriaIds(new Set(reopenedList.map((id: number) => Number(id))));
+          // A criteria that was finished a moment ago and is open now was
+          // unlocked or cleared by the admin, so the judge is told which one.
+          const doneAgo = doneCriteriaAgoRef.current;
+          if (doneAgo) {
+            const reopenedCriteria = Array.from(doneAgo).filter(id => !doneNow.has(id));
+            if (reopenedCriteria.length) {
+              const names = reopenedCriteria
+                .map(id => criteriaRef.current.find(c => c.id === id)?.name)
+                .filter((name): name is string => typeof name === "string" && name !== "");
+              toast.info(
+                names.length === reopenedCriteria.length
+                  ? `Admin has reopened ${names.join(", ")} for editing`
+                  : "Admin has reopened a criteria for editing",
+                { position: "bottom-center" }
+              );
+            }
+          }
+          doneCriteriaAgoRef.current = doneNow;
         }
       }
 
@@ -1005,8 +1170,10 @@ export default function JudgeScorePage() {
       setPendingContestant(null);
       pendingPayloadRef.current = [];
 
-      // The submit confirmation is a centered overlay, not a toast.
-      setShowSubmittedOverlay(true);
+      // A toast at the bottom, plus a burst of confetti. Nothing blocks the
+      // screen: the judge can keep working on the next contestant.
+      toast.success("Score Submitted", { position: "bottom-center" });
+      setShowConfetti(true);
     } finally {
       setSubmitting(false);
     }
@@ -1068,6 +1235,138 @@ export default function JudgeScorePage() {
   // The contestant's weighted score from this judge, out of 100 when the weights add up to 100
   const weightedTotal = (contestantId: number) =>
     mainGroups.reduce((sum, main) => sum + weightedInMain(contestantId, main), 0);
+
+  // Every criteria is always shown now; the judge decides what to submit with
+  // the Submit Criteria picker, and a criteria they finished is locked.
+  const visibleMainGroups = mainGroups;
+
+  // The admin can change which criteria the sheet shows while a judge is on it.
+  // When the ticked criteria do not belong to this round there is nothing to
+  // type, and an empty table would look like the sheet broke.
+  const scopedMainGroups = mainGroups.filter(main =>
+    criteriaInScope(main.id, main.subCriterias.map(sub => sub.id), event?.submitCriteriaIds)
+  );
+  const nothingToScore = scopedMainGroups.length === 0;
+  const sheetHasNoCriteria = true;
+
+  // Gathers the numbers for the boxes these criteria own, from the judge's
+  // picker, then asks for one confirmation. Nothing is saved until they say yes.
+  const handleSubmitCriteria = (
+    payload: { contestantId: number; subCriteriaId: number; value: number }[],
+    mainIds: number[]
+  ) => {
+    if (submitting || allSubmitted || isJudgeLocked()) return;
+    if (!payload.length || !mainIds.length) return;
+    pendingAllRef.current = { criteriaIds: mainIds, scores: payload };
+    setShowSubmitAllConfirm(true);
+  };
+
+  // Saves the ticked criteria in one request. Only these criteria / boxes are
+  // replaced, and only they are marked as submitted for unlocking and clearing.
+  const submitAllScores = async () => {
+    const pending = pendingAllRef.current;
+    if (!pending || !event?.id) return;
+    setSubmitting(true);
+    try {
+      const sessionId = getJudgeSessionId(Array.isArray(judgeId) ? judgeId[0] : judgeId);
+      const res = await fetch(getApiUrl("/api/score/criteria"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(sessionId ? { "x-judge-session": sessionId } : {}),
+        },
+        body: JSON.stringify({
+          judgeId,
+          eventId: event.id,
+          criteriaIds: pending.criteriaIds,
+          scores: pending.scores,
+          phase: event.currentPhase,
+        }),
+      });
+      if (!res.ok) {
+        let reason = "Failed to submit the criteria";
+        try {
+          const body = await res.json();
+          if (body?.error) {
+            reason = body.details?.length ? `${body.error}: ${body.details.join(", ")}` : body.error;
+          }
+        } catch { }
+        toast.error(reason, { position: "bottom-center" });
+        return;
+      }
+      setCriteriaDoneIds(prev => {
+        const next = new Set(prev);
+        pending.criteriaIds.forEach(id => next.add(id));
+        return next;
+      });
+      // Remember which boxes were just sent, so only those lock right away:
+      // the rest of the same criteria stays open until the judge submits it too.
+      const subToMain = new Map<number, number>();
+      mainGroups.forEach(main =>
+        main.subCriterias.forEach(sub => subToMain.set(sub.id, main.id))
+      );
+      const sentByMain: Record<number, number[]> = {};
+      pending.scores.forEach(entry => {
+        const mainId = subToMain.get(entry.subCriteriaId);
+        if (mainId === undefined) return;
+        const list = sentByMain[mainId] ?? [];
+        if (!list.includes(entry.subCriteriaId)) list.push(entry.subCriteriaId);
+        sentByMain[mainId] = list;
+      });
+      setSubmittedSubCriteria(prev => {
+        const next = { ...prev };
+        Object.entries(sentByMain).forEach(([key, ids]) => {
+          const mainId = Number(key);
+          const before = Array.isArray(prev[mainId]) ? prev[mainId] : [];
+          next[mainId] = Array.from(new Set([...before, ...ids]));
+        });
+        return next;
+      });
+      setReopenedCriteriaIds(prev => {
+        let changed = false;
+        const next = new Set(prev);
+        pending.criteriaIds.forEach(id => {
+          if (next.delete(id)) changed = true;
+        });
+        return changed ? next : prev;
+      });
+      // The criteria are closed again, so the boxes the admin had opened are
+      // forgotten: a later reopen starts from a clean list.
+      setReopenedSubCriteria(prev => {
+        const next = { ...prev };
+        let changed = false;
+        pending.criteriaIds.forEach(id => {
+          if (id in next) {
+            delete next[id];
+            changed = true;
+          }
+        });
+        return changed ? next : prev;
+      });
+      setShowSubmitAllConfirm(false);
+      setShowCriteriaSubmit(false);
+      pendingAllRef.current = null;
+      toast.success("Score Submitted", { position: "bottom-center" });
+      setShowConfetti(true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // A main criteria counts as closed in the picker only when everything in it
+  // has been submitted. One submitted sub-criteria leaves the rest open, so the
+  // judge can still pick them.
+  const closedMainIds = new Set<number>(
+    mainGroups
+      .filter(main => {
+        if (!criteriaDoneIds.has(main.id)) return false;
+        const boxes = submittedSubCriteria[main.id];
+        // No list on record: the whole criteria was submitted at once.
+        if (!Array.isArray(boxes)) return true;
+        return main.subCriterias.every(sub => boxes.includes(sub.id));
+      })
+      .map(main => main.id)
+  );
 
   // Add back handleScoreChange for input fields
   const handleScoreChange = (contestantId: number, subCriteriaId: number, value: string) => {
@@ -1182,6 +1481,53 @@ export default function JudgeScorePage() {
   const isContestantLocked = (contestantId: number) =>
     submittedIds.has(contestantId);
 
+  // A box is locked once the criteria it belongs to was submitted, so a judge
+  // cannot rewrite a closed criteria from a stale screen. The admin unlocking a
+  // criteria for this judge reopens it - and only the boxes they opened.
+  // A box is locked in two cases: the whole criteria was submitted, or that
+  // exact box was submitted. A criteria submitted only in part leaves its other
+  // boxes open, so one ticked sub-criteria never freezes the whole block.
+  // The admin unlocking a criteria for this judge reopens it - and only the
+  // boxes they opened.
+  const isSubLocked = (mainId: number, subId: number) => {
+    const reopened = reopenedCriteriaIds.has(mainId);
+    if (reopened) {
+      const opened = reopenedSubCriteria[mainId] ?? [];
+      // No boxes named means the whole criteria came back.
+      if (opened.length === 0) return false;
+      // A criteria unlocked down to some boxes: only those are free. The boxes
+      // the admin did not name stay closed, so unlocking one box never opens
+      // its neighbours.
+      if (opened.includes(subId)) return false;
+      const stillClosed = reopenedLocked[mainId];
+      // An older record with no closed list: treat the unnamed boxes as free.
+      if (!Array.isArray(stillClosed)) return false;
+      return stillClosed.includes(subId);
+    }
+    // A criteria that was finished but is no longer marked reopened may have
+    // had only some boxes submitted: those stay locked, the rest stays open.
+    const submittedBoxes = submittedSubCriteria[mainId];
+    if (Array.isArray(submittedBoxes)) return submittedBoxes.includes(subId);
+    if (!criteriaDoneIds.has(mainId)) return false;
+    // No list on record means the whole criteria was submitted at once.
+    return true;
+  };
+
+  // True once any box this judge could type is already submitted through
+  // Submit Criteria. The row's own Submit sends every criteria at once, so on a
+  // sheet where a criteria is already locked it would be refused - the judge is
+  // pointed at Submit Criteria for whatever is left instead.
+  // Boxes they never type are skipped.
+  const someBoxAlreadySubmitted = () => {
+    for (const main of mainGroups) {
+      for (const sub of main.subCriterias) {
+        if (sub.autoAssignToAllContestants || adminEncodedTalentCriteria.has(sub.id)) continue;
+        if (isSubLocked(main.id, sub.id)) return true;
+      }
+    }
+    return false;
+  };
+
   // Logout handler
   const handleLogout = async () => {
     if (judgeId) {
@@ -1195,41 +1541,7 @@ export default function JudgeScorePage() {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-primary/10 to-background p-2">
-      {showSubmittedOverlay && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 backdrop-blur-sm">
-          <div className="flex flex-col items-center gap-4 rounded-xl border bg-card px-10 py-8 shadow-2xl">
-            <div className="relative w-16 h-16 flex items-center justify-center">
-              {/* Countdown ring: circles shrink as the overlay auto-hides */}
-              <svg
-                className="absolute inset-0 w-16 h-16 text-green-500"
-                viewBox="0 0 64 64"
-                fill="none"
-              >
-                {/* The animation must sit on the circle itself: an inline style on the <svg>
-                    only inherits down, and the circle's own strokeDashoffset attribute
-                    blocks it, which left the ring static. */}
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="28"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  style={{
-                    strokeDasharray: 175.93,
-                    strokeDashoffset: 0,
-                    animation: `submittedCountdown ${SUBMITTED_OVERLAY_MS}ms linear forwards`,
-                  }}
-                />
-              </svg>
-              <CheckCircle2 className="w-8 h-8 text-green-500" />
-            </div>
-            <div className="text-center">
-              <p className="text-lg font-semibold">Scores submitted</p>
-            </div>
-          </div>
-        </div>
-      )}
+      {showConfetti && <Confetti />}
       <AlertDialog open={showSubmitConfirm} onOpenChange={setShowSubmitConfirm}>
         <AlertDialogContent className="z-[60] max-w-md">
           <AlertDialogHeader>
@@ -1252,6 +1564,45 @@ export default function JudgeScorePage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <AlertDialog open={showSubmitAllConfirm} onOpenChange={setShowSubmitAllConfirm}>
+        <AlertDialogContent className="z-[60] max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Submit these scores?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The ticked criteria will be saved and locked for this round. Press{" "}
+              <span className="font-semibold">Yes</span> to submit. Only what you ticked is
+              affected; the rest of the sheet stays open. Changes are not allowed after.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col gap-2 sm:flex-row">
+            <AlertDialogCancel disabled={submitting} className="m-0 w-full sm:w-auto">No, go back</AlertDialogCancel>
+            <AlertDialogAction disabled={submitting} className="w-full sm:w-auto" onClick={() => { void submitAllScores(); }}>
+              {submitting ? "Submitting..." : "Yes, submit"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <CriteriaSubmitDialog
+        open={showCriteriaSubmit}
+        onOpenChange={setShowCriteriaSubmit}
+        mainGroups={mainGroups.map(main => ({
+          id: main.id,
+          name: main.name,
+          subCriterias: main.subCriterias.map(sub => ({
+            id: sub.id,
+            name: sub.name,
+            weight: sub.weight,
+            autoAssignToAllContestants: sub.autoAssignToAllContestants,
+          })),
+        }))}
+        doneIds={closedMainIds}
+        contestants={filteredContestants}
+        scores={scores}
+        minScorePercent={event?.minScorePercent}
+        skipSubIds={adminEncodedTalentCriteria}
+        busy={submitting}
+        onSubmit={handleSubmitCriteria}
+      />
       <Card className="app-dense w-[96vw] sm:w-[90vw] max-w-[96vw] sm:max-w-[90vw] mx-auto p-1.5 sm:p-3 flex flex-col gap-1 shadow-xl overflow-x-auto h-[100dvh] sm:h-[95vh] text-[13px]">
         <div className="flex flex-col gap-1.5 w-full lg:flex-row lg:items-start lg:justify-between">
           <div className="order-1 w-full min-w-0 flex flex-col items-center text-center lg:flex-1 lg:items-start lg:text-left">
@@ -1309,6 +1660,28 @@ export default function JudgeScorePage() {
           className="flex flex-col gap-2 flex-1 min-h-0"
         >
           <div className="flex-1 min-h-0 overflow-auto border rounded-md">
+            {nothingToScore ? (
+              <div className="flex h-full min-h-[12rem] flex-col items-center justify-center gap-2 p-6 text-center">
+                {sheetHasNoCriteria ? (
+                  <>
+                    <p className="text-sm font-semibold">There is nothing on your sheet for this round yet.</p>
+                    <p className="max-w-md text-xs text-muted-foreground">
+                      The admin sets which criteria are scored in this round. This page updates by itself
+                      once they do - no need to reload.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-8 w-8 text-green-600" />
+                    <p className="text-sm font-semibold">Every criteria on your sheet is submitted.</p>
+                    <p className="max-w-md text-xs text-muted-foreground">
+                      Your scores are locked. If the admin adds another criteria, it appears here by
+                      itself without reloading this page.
+                    </p>
+                  </>
+                )}
+              </div>
+            ) : (
             <table className="min-w-full border-separate text-xs" style={{ borderSpacing: 0 }}>
               <thead className="sticky top-0 bg-background z-10">
                 <tr>
@@ -1347,7 +1720,7 @@ export default function JudgeScorePage() {
                       </Select>
                     </div>
                   </th>
-                  {mainGroups.map((main, mainIdx) => (
+                  {visibleMainGroups.map((main, mainIdx) => (
                     <th
                       key={main.id}
                       colSpan={main.subCriterias.length}
@@ -1362,7 +1735,7 @@ export default function JudgeScorePage() {
                   <th className="border-b-2 border-muted px-1.5 py-1 sm:p-1.5 text-center align-bottom" rowSpan={2}>Submit</th>
                 </tr>
                 <tr>
-                  {mainGroups.map((main, mainIdx) => (
+                  {visibleMainGroups.map((main, mainIdx) => (
                     <Fragment key={main.id}>
                       {main.subCriterias.map((sub, subIdx) => (
                         <th
@@ -1411,7 +1784,7 @@ export default function JudgeScorePage() {
                     return sortedContestants.map(contestant => {
                       // Calculate total score for this contestant (simple sum)
                       let total = 0;
-                      mainGroups.forEach(main => {
+                      visibleMainGroups.forEach(main => {
                         main.subCriterias.forEach(sub => {
                           const val = parseFloat(scores[`${contestant.id}_${sub.id}`] || "0");
                           total += isNaN(val) ? 0 : val;
@@ -1426,9 +1799,11 @@ export default function JudgeScorePage() {
                           <td className="sticky left-0 z-[5] bg-background shadow-[1px_0_0_0_var(--border)] border-b border-muted px-1.5 py-1 font-mono whitespace-nowrap text-xs text-center min-w-[7.5rem] sm:min-w-[10rem] max-w-[10rem] sm:max-w-[13rem]">
                             <div className="font-semibold">{event?.separateGenders && contestant.sex ? `${sexTag(contestant.sex)}-` : ''}#{contestant.number}</div>
                             <div className="text-[13px] leading-tight font-medium text-foreground whitespace-normal">{contestant.name}</div>
-                            {contestant.grade && <div className="text-[11px] leading-tight text-muted-foreground/80 whitespace-normal italic">{contestant.grade}</div>}
+                            <div className="text-[11px] leading-tight text-muted-foreground/80 whitespace-normal italic">
+                              {[contestant.grade, event?.separateGenders ? "" : canonicalGender(contestant.sex) === OTHER_GENDER ? "" : canonicalGender(contestant.sex)].filter(Boolean).join(" • ")}
+                            </div>
                           </td>
-                          {mainGroups.map((main, mainIdx) => (
+                          {visibleMainGroups.map((main, mainIdx) => (
                             <Fragment key={main.id}>
                             {main.subCriterias.map((sub, subIdx) => (
                               <td
@@ -1441,7 +1816,7 @@ export default function JudgeScorePage() {
                                   max={sub.weight}
                                   step={0.01}
                                   inputMode={isTouchDevice ? "none" : "decimal"}
-                                  readOnly={isTouchDevice}
+                                  readOnly={isTouchDevice || isSubLocked(main.id, sub.id)}
                                   autoComplete="off"
                                   data-score-input=""
                                   className={`min-w-[3.25rem] sm:min-w-[4rem] w-full h-9 sm:h-8 px-1 py-0 text-xs text-center tabular-nums ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
@@ -1460,7 +1835,7 @@ export default function JudgeScorePage() {
                                     handleScoreChange(contestant.id, sub.id, v);
                                   }}
                                   required={!sub.autoAssignToAllContestants}
-                                  disabled={sub.autoAssignToAllContestants || isJudgeLocked() || allSubmitted || isContestantLocked(contestant.id) || adminEncodedTalentCriteria.has(sub.id)}
+                                  disabled={sub.autoAssignToAllContestants || isJudgeLocked() || allSubmitted || isContestantLocked(contestant.id) || isSubLocked(main.id, sub.id) || adminEncodedTalentCriteria.has(sub.id)}
                                 />
                               </td>
                             ))}
@@ -1479,7 +1854,8 @@ export default function JudgeScorePage() {
                                 size="sm"
                                 className="h-7 px-2 text-[11px]"
                                 onClick={() => handleSubmit(contestant)}
-                                disabled={submitting || allSubmitted || isJudgeLocked()}
+                                disabled={submitting || allSubmitted || isJudgeLocked() || someBoxAlreadySubmitted()}
+                                title={someBoxAlreadySubmitted() ? "Some boxes are already submitted - use Submit Score for the rest" : undefined}
                               >
                                 Submit
                               </Button>
@@ -1511,7 +1887,7 @@ export default function JudgeScorePage() {
                     rows.push(
                       <tr key={`header-${gender}`} className="bg-muted/50">
                         <td
-                          colSpan={1 + mainGroups.reduce((sum, main) => sum + main.subCriterias.length, 0) + 3}
+                          colSpan={1 + visibleMainGroups.reduce((sum, main) => sum + main.subCriterias.length, 0) + 3}
                           className="border-b border-muted px-1.5 py-1 text-center font-bold text-sm"
                         >
                           {genderLabels(gender)}
@@ -1523,7 +1899,7 @@ export default function JudgeScorePage() {
                     contestants.forEach(contestant => {
                       // Calculate total score for this contestant (simple sum)
                       let total = 0;
-                      mainGroups.forEach(main => {
+                      visibleMainGroups.forEach(main => {
                         main.subCriterias.forEach(sub => {
                           const val = parseFloat(scores[`${contestant.id}_${sub.id}`] || "0");
                           total += isNaN(val) ? 0 : val;
@@ -1538,9 +1914,11 @@ export default function JudgeScorePage() {
                           <td className="sticky left-0 z-[5] bg-background shadow-[1px_0_0_0_var(--border)] border-b border-muted px-1.5 py-1 font-mono whitespace-nowrap text-xs text-center min-w-[7.5rem] sm:min-w-[10rem] max-w-[10rem] sm:max-w-[13rem]">
                             <div className="font-semibold">{event?.separateGenders && contestant.sex ? `${sexTag(contestant.sex)}-` : ''}#{contestant.number}</div>
                             <div className="text-[13px] leading-tight font-medium text-foreground whitespace-normal">{contestant.name}</div>
-                            {contestant.grade && <div className="text-[11px] leading-tight text-muted-foreground/80 whitespace-normal italic">{contestant.grade}</div>}
+                            <div className="text-[11px] leading-tight text-muted-foreground/80 whitespace-normal italic">
+                              {[contestant.grade, event?.separateGenders ? "" : canonicalGender(contestant.sex) === OTHER_GENDER ? "" : canonicalGender(contestant.sex)].filter(Boolean).join(" • ")}
+                            </div>
                           </td>
-                          {mainGroups.map((main, mainIdx) => (
+                          {visibleMainGroups.map((main, mainIdx) => (
                             <Fragment key={main.id}>
                             {main.subCriterias.map((sub, subIdx) => (
                               <td
@@ -1553,7 +1931,7 @@ export default function JudgeScorePage() {
                                   max={sub.weight}
                                   step={0.01}
                                   inputMode={isTouchDevice ? "none" : "decimal"}
-                                  readOnly={isTouchDevice}
+                                  readOnly={isTouchDevice || isSubLocked(main.id, sub.id)}
                                   autoComplete="off"
                                   data-score-input=""
                                   className={`min-w-[3.25rem] sm:min-w-[4rem] w-full h-9 sm:h-8 px-1 py-0 text-xs text-center tabular-nums ${isUnderMin(scores[`${contestant.id}_${sub.id}`], sub.weight) ? "border-destructive bg-destructive/10 text-destructive" : ""}`}
@@ -1572,7 +1950,7 @@ export default function JudgeScorePage() {
                                     handleScoreChange(contestant.id, sub.id, v);
                                   }}
                                   required={!sub.autoAssignToAllContestants}
-                                  disabled={sub.autoAssignToAllContestants || isJudgeLocked() || allSubmitted || isContestantLocked(contestant.id) || adminEncodedTalentCriteria.has(sub.id)}
+                                  disabled={sub.autoAssignToAllContestants || isJudgeLocked() || allSubmitted || isContestantLocked(contestant.id) || isSubLocked(main.id, sub.id) || adminEncodedTalentCriteria.has(sub.id)}
                                 />
                               </td>
                             ))}
@@ -1591,7 +1969,8 @@ export default function JudgeScorePage() {
                                 size="sm"
                                 className="h-7 px-2 text-[11px]"
                                 onClick={() => handleSubmit(contestant)}
-                                disabled={submitting || allSubmitted || isJudgeLocked()}
+                                disabled={submitting || allSubmitted || isJudgeLocked() || someBoxAlreadySubmitted()}
+                                title={someBoxAlreadySubmitted() ? "Some boxes are already submitted - use Submit Score for the rest" : undefined}
                               >
                                 Submit
                               </Button>
@@ -1606,10 +1985,24 @@ export default function JudgeScorePage() {
                 })()}
               </tbody>
             </table>
+            )}
           </div>
-          <p className="self-end text-xs text-muted-foreground">
-            Scores are submitted one contestant at a time with the <span className="font-semibold">Submit</span> button on their row.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              Scores are submitted one contestant at a time with the{" "}
+              <span className="font-semibold">Submit</span> button on their row, or several
+              criteria at once with <span className="font-semibold">Submit Score</span>.
+            </p>
+            <Button
+              type="button"
+              className="h-10 w-full px-4 text-sm leading-tight sm:h-9 sm:w-auto"
+              onClick={() => setShowCriteriaSubmit(true)}
+              disabled={submitting || allSubmitted || isJudgeLocked()}
+              title="Pick which criteria and sub-criteria to submit"
+            >
+              <span className="truncate">Submit Score</span>
+            </Button>
+          </div>
         </form>
       </Card>
       {isTouchDevice && keypadTarget && (

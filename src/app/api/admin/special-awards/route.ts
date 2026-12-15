@@ -33,6 +33,9 @@ export async function GET(req: NextRequest) {
       percentage: award.percentage,
       phase: award.phase,
       contestantIds: award.winners.map((winner) => winner.contestantId),
+      bonusPoints: award.bonusPoints,
+      criteriaId: award.criteriaId,
+      subCriteriaId: award.subCriteriaId,
     })),
   );
 }
@@ -45,6 +48,15 @@ export async function POST(req: NextRequest) {
   const name = typeof body?.name === "string" ? body.name.trim() : "";
   const percentage = Number(body?.percentage);
   const phase = typeof body?.phase === "string" && body.phase ? body.phase : "PRELIMINARY";
+  // Optional: extra points, and the criteria the award was judged on.
+  const bonusRaw = Number(body?.bonusPoints);
+  const bonusPoints = Number.isFinite(bonusRaw) && bonusRaw > 0 ? bonusRaw : 0;
+  const criteriaId = Number.isFinite(Number(body?.criteriaId)) && Number(body?.criteriaId) > 0
+    ? Number(body.criteriaId)
+    : null;
+  const subCriteriaId = Number.isFinite(Number(body?.subCriteriaId)) && Number(body?.subCriteriaId) > 0
+    ? Number(body.subCriteriaId)
+    : null;
   const contestantIds = Array.isArray(body?.contestantIds)
     ? body.contestantIds.map((id: unknown) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
     : [];
@@ -55,8 +67,8 @@ export async function POST(req: NextRequest) {
   if (!name) {
     return NextResponse.json({ error: "Give the award a name" }, { status: 400 });
   }
-  if (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100) {
-    return NextResponse.json({ error: "The percentage must be more than 0 and at most 100" }, { status: 400 });
+  if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
+    return NextResponse.json({ error: "The percentage must be 0 or more and at most 100" }, { status: 400 });
   }
   if (contestantIds.length === 0) {
     return NextResponse.json({ error: "Select at least one candidate for the award" }, { status: 400 });
@@ -82,6 +94,9 @@ export async function POST(req: NextRequest) {
       name,
       percentage,
       phase,
+      bonusPoints,
+      criteriaId,
+      subCriteriaId,
       winners: {
         create: contestantIds.map((contestantId: number) => ({ contestantId, eventId })),
       },
@@ -97,6 +112,9 @@ export async function POST(req: NextRequest) {
     percentage: award.percentage,
     phase: award.phase,
     contestantIds,
+    bonusPoints: award.bonusPoints,
+    criteriaId: award.criteriaId,
+    subCriteriaId: award.subCriteriaId,
   });
 }
 
@@ -114,7 +132,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Award not found" }, { status: 404 });
   }
 
-  const data: { name?: string; percentage?: number; phase?: string } = {};
+  const data: { name?: string; percentage?: number; phase?: string; bonusPoints?: number; criteriaId?: number | null; subCriteriaId?: number | null } = {};
 
   if (body?.name !== undefined) {
     const name = typeof body.name === "string" ? body.name.trim() : "";
@@ -124,10 +142,27 @@ export async function PATCH(req: NextRequest) {
 
   if (body?.percentage !== undefined) {
     const percentage = Number(body.percentage);
-    if (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100) {
-      return NextResponse.json({ error: "The percentage must be more than 0 and at most 100" }, { status: 400 });
+    if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
+      return NextResponse.json({ error: "The percentage must be 0 or more and at most 100" }, { status: 400 });
     }
     data.percentage = percentage;
+  }
+
+  if (body?.bonusPoints !== undefined) {
+    const bonusRaw = Number(body.bonusPoints);
+    data.bonusPoints = Number.isFinite(bonusRaw) && bonusRaw > 0 ? bonusRaw : 0;
+  }
+
+  // A criteria picked means the award was judged on it; sending 0/null clears it.
+  if (body?.criteriaId !== undefined) {
+    data.criteriaId = Number.isFinite(Number(body.criteriaId)) && Number(body.criteriaId) > 0
+      ? Number(body.criteriaId)
+      : null;
+  }
+  if (body?.subCriteriaId !== undefined) {
+    data.subCriteriaId = Number.isFinite(Number(body.subCriteriaId)) && Number(body.subCriteriaId) > 0
+      ? Number(body.subCriteriaId)
+      : null;
   }
 
   if (typeof body?.phase === "string" && body.phase) {
@@ -180,6 +215,9 @@ export async function PATCH(req: NextRequest) {
     percentage: updated?.percentage,
     phase: updated?.phase,
     contestantIds: updated?.winners.map((winner) => winner.contestantId) ?? [],
+    bonusPoints: updated?.bonusPoints,
+    criteriaId: updated?.criteriaId,
+    subCriteriaId: updated?.subCriteriaId,
   });
 }
 

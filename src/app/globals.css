@@ -276,6 +276,12 @@ body:has(.admin-gray) {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+
+  /* On-screen tools on a printable page (the criteria picker) stay off the
+     paper. */
+  .no-print {
+    display: none !important;
+  }
 }
 
 /* Pulsing warning animation for tabs */

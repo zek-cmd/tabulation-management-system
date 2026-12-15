@@ -6,6 +6,7 @@ import { notifyJudgeViews, notifyListChanged } from "@/lib/realtimeNotify";
 import { normalizeGenderOrder, normalizeGenders, parseGenderList } from "@/lib/gender";
 import { normalizePhasesInput, resolveCurrentPhase, storedPhases } from "@/lib/phases";
 import { normalizeRepresentingOrder } from "@/lib/representing";
+import { criteriaInScope, normalizeCriteriaScope } from "@/lib/criteriaScope";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, genders, representingOrder, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, minScorePercent, eventType } = await req.json();
+  const { name, date, status, institutionName, institutionAddress, venue, separateGenders, separateTalent, genderOrder, genders, representingOrder, finalistsCount, hasTwoPhases, phases, tieBreakingStrategy, minScorePercent, eventType, submitByCriteria, submitCriteriaIds } = await req.json();
   const { id } = await params;
   if (!name || !date || !id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -31,6 +32,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   // judges would be left on a phase the contest no longer has.
   const phaseList = phases !== undefined ? normalizePhasesInput(phases) : null;
   const existing = await prisma.event.findUnique({ where: { id: Number(id) } });
+
+  // A change to the ticked criteria list reopens the judges' work on it.
+  // Without this, a criteria a judge already closed stayed closed after the
+  // admin ticked it back in, so it never appeared on their sheet again.
+  const nextScope = submitCriteriaIds !== undefined ? normalizeCriteriaScope(submitCriteriaIds) : undefined;
+  const scopeChanged =
+    nextScope !== undefined &&
+    JSON.stringify(existing?.submitCriteriaIds ?? null) !== JSON.stringify(nextScope);
   const nextCurrentPhase = phaseList
     ? resolveCurrentPhase(phaseList, existing?.currentPhase)
     : undefined;
@@ -59,6 +68,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         representingOrder: normalizeRepresentingOrder(representingOrder),
       }),
       ...(finalistsCount !== undefined && { finalistsCount }),
+      ...(submitByCriteria !== undefined && { submitByCriteria: submitByCriteria === true }),
+      // Which criteria the judge's sheet shows in one-at-a-time mode.
+      ...(submitCriteriaIds !== undefined && {
+        submitCriteriaIds: normalizeCriteriaScope(submitCriteriaIds),
+      }),
       ...(hasTwoPhases !== undefined && { hasTwoPhases }),
       ...(phaseList && { phases: phaseList }),
       ...(nextCurrentPhase !== undefined && { currentPhase: nextCurrentPhase }),
@@ -69,6 +83,36 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       }),
     },
   });
+
+  // The admin just changed which criteria the judges work on: lift the "already
+  // submitted" mark from the criteria that are now ticked, so those sheets open
+  // on them again. The scores the judges typed are kept - only the lock goes.
+  if (scopeChanged) {
+    const eventCriteria = await prisma.criteria.findMany({
+      where: { eventId: Number(id), phase: event.currentPhase },
+      select: { id: true, parentId: true },
+    });
+    const subIdsByMain = new Map<number, number[]>();
+    eventCriteria.forEach(row => {
+      if (row.parentId == null) return;
+      const list = subIdsByMain.get(row.parentId) ?? [];
+      list.push(row.id);
+      subIdsByMain.set(row.parentId, list);
+    });
+    const reopenedMainIds = eventCriteria
+      .filter(row => row.parentId == null)
+      .filter(row => criteriaInScope(row.id, subIdsByMain.get(row.id) ?? [], nextScope))
+      .map(row => row.id);
+    if (reopenedMainIds.length) {
+      await prisma.criteriaSubmission.deleteMany({
+        where: {
+          eventId: Number(id),
+          phase: event.currentPhase,
+          criteriaId: { in: reopenedMainIds },
+        },
+      });
+    }
+  }
 
   // A changed event setting (such as the minimum score percentage) must reach
   // the judges already sitting on their scoring screens.

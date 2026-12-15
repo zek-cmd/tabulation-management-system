@@ -4,7 +4,7 @@ import { notifyJudgeViews } from "@/lib/realtimeNotify";
 import { matchGenderLabel } from "@/lib/gender";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { number, name, sex, grade, durationSeconds } = await req.json();
+  const { number, name, sex, grade, durationSeconds, absent } = await req.json();
   const { id } = await params;
   if (!number || !name || !id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -21,6 +21,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       sex: matchGenderLabel(sex, event?.genders ?? event?.genderOrder),
       grade: grade || null,
       durationSeconds: durationSeconds ? Number(durationSeconds) : null,
+      // Only touched when the admin's absent switch sends it, so an edit form
+      // that knows nothing about it never clears the flag by accident.
+      ...(typeof absent === "boolean" ? { absent } : {}),
     },
   });
   await notifyJudgeViews(req, contestant.eventId, "contestants");

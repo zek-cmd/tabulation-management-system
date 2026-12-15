@@ -19,6 +19,10 @@ export default function PrintFinalRankPage() {
   // (institution, venue, logo, judges, criteria, scores) so a printed copy is never stale.
   const realtimeVersion = useRealtimeData(eventId);
 
+  // The admin chooses on the Results page whether the printed sheet lists every
+  // contestant or only the strongest few of each gender category.
+  const showTop = searchParams.get('view') === 'top';
+
   // Determine phase: use parameter if provided, otherwise use event's current phase
   const phase = useMemo(() => {
     const phaseParam = searchParams.get('phase');
@@ -73,7 +77,13 @@ export default function PrintFinalRankPage() {
             ? `${phaseLabel(storedPhases(eventSettings), phase)} Rank`
             : "Final Rank"}
         </h1>
-        <FinalRankTable eventId={parseInt(eventId!)} phase={phase} eventSettings={eventSettings} />
+        <FinalRankTable
+          eventId={parseInt(eventId!)}
+          phase={phase}
+          eventSettings={eventSettings}
+          show={showTop ? "top" : "all"}
+          topCount={(eventSettings?.finalistsCount ?? 0) > 0 ? eventSettings!.finalistsCount : 5}
+        />
         {/* Judges Footer: 3 per row */}
         <div className="w-full mt-16 print:mt-12 flex flex-col items-center">
           {Array.from({ length: Math.ceil(judges.length / 3) }).map((_, rowIdx: number) => (

@@ -560,6 +560,39 @@ app.prepare().then(() => {
       }
     }
 
+    // Handle one judge's criteria being unlocked or cleared by the admin
+    // (Raw Scores > Finished criteria). The judge's sheet uses this to put that
+    // criteria back on screen straight away, with only the boxes the admin
+    // opened - a plain data change was not enough for an open sheet.
+    if (req.url?.startsWith('/api/emit-criteria-reopened/') || req.url?.startsWith('/tabulation/api/emit-criteria-reopened/')) {
+      const cleanUrl = req.url.split('?')[0];
+      const urlParts = cleanUrl.split('/');
+      const isBasePath = cleanUrl.startsWith('/tabulation/');
+      const eventId = urlParts[isBasePath ? 4 : 3];
+      const judgeId = urlParts[isBasePath ? 5 : 4];
+      const criteriaId = urlParts[isBasePath ? 6 : 5];
+      const subsParam = new URLSearchParams(req.url.split('?')[1] || '').get('subs') || '';
+      const subCriteriaIds = subsParam
+        .split(',')
+        .map((v) => parseInt(v, 10))
+        .filter((n) => Number.isFinite(n) && n > 0);
+
+      if (eventId && judgeId && criteriaId) {
+        log(`Emitting criteria reopened from HTTP: eventId=${eventId}, judgeId=${judgeId}, criteriaId=${criteriaId}`);
+        io.to(`event-${eventId}`).emit('criteria-reopened', {
+          eventId: parseInt(eventId),
+          judgeId: parseInt(judgeId),
+          criteriaId: parseInt(criteriaId),
+          subCriteriaIds,
+        });
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true }));
+      } else {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: 'Invalid parameters' }));
+      }
+    }
+
     // Handle a bulk clear of scores by the admin for one or more judges.
     // The judge screens use this to empty every box at once, so a cleared sheet
     // never keeps showing old numbers. Checked before the broader data-change

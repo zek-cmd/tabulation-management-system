@@ -48,9 +48,16 @@ interface FinalRankTableProps {
     phases?: unknown;
     tieBreakingStrategy?: string;
   } | null;
+  /**
+   * "all" lists every contestant in order. "top" keeps only the strongest few
+   * of each gender category, so the winners per category are easy to tell apart.
+   */
+  show?: "all" | "top";
+  /** How many go through per category in "top" mode. Defaults to the finalists count. */
+  topCount?: number;
 }
 
-export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase = "PRELIMINARY", eventSettings }) => {
+export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase = "PRELIMINARY", eventSettings, show = "all", topCount }) => {
   const [loading, setLoading] = useState(true);
   const [scores, setScores] = useState<RawScore[]>([]);
   const [judges, setJudges] = useState<Judge[]>([]);
@@ -66,11 +73,15 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
 
   useEffect(() => {
     if (!eventId) return;
-    fetch(getApiUrl(`/api/admin/special-awards?eventId=${eventId}&phase=${phase}`))
+    // A one-phase contest has no prelim/final split, so its awards are fetched
+    // whole: filtering them by a phase name would hide an award that was saved
+    // under a different one.
+    const phaseQuery = eventSettings?.hasTwoPhases ? `&phase=${phase}` : "";
+    fetch(getApiUrl(`/api/admin/special-awards?eventId=${eventId}${phaseQuery}`))
       .then((res) => (res.ok ? res.json() : []))
       .then((data: SpecialAwardRow[]) => setAwards(Array.isArray(data) ? data : []))
       .catch(() => setAwards([]));
-  }, [eventId, phase, realtimeVersion]);
+  }, [eventId, phase, realtimeVersion, eventSettings?.hasTwoPhases]);
 
   useEffect(() => {
     const url = eventId ? `/api/raw-scores?eventId=${eventId}&phase=${phase}` : `/api/raw-scores?phase=${phase}`;
@@ -123,7 +134,10 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
     // Each contestant's final score: judges averaged per piece, then each piece weighted,
     // then the points of any special awards they qualified for,
     // then the points of every penalty the admin gave that contestant come off.
-    const phaseAwards = awardsForPhase(awards, phase);
+    // A one-phase contest keeps every award; a two-phase one uses this phase only.
+    const phaseAwards = eventSettings?.hasTwoPhases
+      ? awardsForPhase(awards, phase)
+      : awards;
     const finals = new Map<number, NonNullable<ReturnType<typeof computeFinalScore>>>();
     contestantGroup.forEach((c) => {
       const bonus = contestantAwardBonus(c.id, phaseAwards).points;
@@ -235,7 +249,12 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
   let rankings;
   let genderRankings: Map<string, ReturnType<typeof calculateRankings>> | null = null;
 
-  if (eventSettings?.separateGenders) {
+  // A "top per category" print groups by gender even when the event does not
+  // separate judging: the admin asked to see the best of each category apart,
+  // so each group is ranked and trimmed on its own.
+  const groupByGender = Boolean(eventSettings?.separateGenders) || show === "top";
+
+  if (groupByGender) {
     // Separate rankings by gender (Male, Female, Mix, then unset/other)
     genderRankings = new Map();
     for (const key of genderGroupsFor(eligibleContestants.map(c => c.sex), eventSettings?.genderOrder, eventSettings?.genders)) {
@@ -250,6 +269,11 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
     genderRankings = null;
   }
 
+  // How many go through per category when the admin asked for the top of each.
+  // A finalists count of 0 (never filled in) must not trim the list to nothing,
+  // so it falls back to 5.
+  const configuredTop = eventSettings?.finalistsCount ?? 0;
+  const topN = topCount && topCount > 0 ? topCount : (configuredTop > 0 ? configuredTop : 5);
   // Helper function to render ordinal rank
   const getOrdinalRank = (rank: number): string => {
     if (rank === 1) return "1st";
@@ -259,7 +283,15 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
   };
 
   // Helper function to render a ranking table
-  const renderRankingTable = (rankingData: typeof rankings, title?: string) => (
+  const renderRankingTable = (rankingData: typeof rankings, title?: string) => {
+    // "Top per category" keeps only the strongest few, so a pageant's winners in
+    // each gender category can be read apart from the full list of names.
+    const rows = rankingData
+      ? show === "top"
+        ? rankingData.slice(0, topN)
+        : rankingData
+      : rankingData;
+    return (
     <div className="mb-6">
       {title && <h3 className="text-lg font-semibold mb-2">{title}</h3>}
       <div className="overflow-x-auto">
@@ -276,7 +308,7 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
             </tr>
           </thead>
           <tbody>
-            {rankingData!.map((row, idx) => {
+            {rows!.map((row, idx) => {
               let rowClass = "";
               let medalClass = "";
               // Highlight top 3 with a coloured edge and rank colour, which stays
@@ -302,16 +334,22 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
                   </td>
                   {/* Judges' weighted score, with no award included. */}
                   <td className="border px-2 py-1 text-center">{row.weightedScore.toFixed(2)}</td>
-                  {/* The award points, with the award that granted them. */}
+                  {/* The award points, with the award that granted them. An award
+                      worth 0 points shows its title alone, with no "0.00" figuring
+                      in front of it. */}
                   <td className="border px-2 py-1 text-center">
-                    {row.awardBonus > 0 ? (
+                    {row.qualifiedAwards.length > 0 ? (
                       <div className="text-green-700 font-semibold">
-                        +{row.awardBonus.toFixed(2)}
-                        {row.qualifiedAwards.length > 0 && (
-                          <div className="text-xs font-normal text-green-800/80 leading-snug">
-                            {row.qualifiedAwards.map((award) => award.name).join(", ")}
-                          </div>
-                        )}
+                        {row.awardBonus > 0 ? (
+                          <div>{`+${row.awardBonus.toFixed(2)}`}</div>
+                        ) : null}
+                        <div
+                          className={`text-xs leading-snug text-green-800/80 ${
+                            row.awardBonus > 0 ? "font-normal" : "font-semibold"
+                          }`}
+                        >
+                          {row.qualifiedAwards.map((award) => award.name).join(", ")}
+                        </div>
                       </div>
                     ) : (
                       <span className="text-gray-400">—</span>
@@ -333,7 +371,9 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
                       <span className="text-gray-400">—</span>
                     )}
                   </td>
-                  {/* Weighted + award - penalty, the number the ranking uses. */}
+                  {/* Weighted + award - penalty, the number the ranking uses.
+                      The small working shows only the parts that actually count,
+                      so a 0-point award adds nothing to this line. */}
                   <td className="border px-2 py-1 text-center font-bold">
                     {row.netScore.toFixed(2)}
                     {(row.awardBonus > 0 || row.deduction > 0) && (
@@ -353,10 +393,11 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
       </div>
     </div>
   );
+  };
 
   return (
     <div>
-      {eventSettings?.separateGenders ? (
+      {groupByGender ? (
         <>
           {genderGroupsFor(eligibleContestants.map(c => c.sex), eventSettings?.genderOrder, eventSettings?.genders).map(key => {
             const rows = genderRankings?.get(key);

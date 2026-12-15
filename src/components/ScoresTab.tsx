@@ -47,6 +47,8 @@ type Event = {
   separateTalent: boolean;
   finalistsCount: number;
   tieBreakingStrategy?: string;
+  genderOrder?: string;
+  genders?: unknown;
 };
 
 interface ScoresTabProps {

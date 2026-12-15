@@ -13,16 +13,27 @@ export interface SpecialAwardRow {
   phase: string;
   /** The contestants the admin ticked as qualified. */
   contestantIds: number[];
+  /** Extra points on top of the percentage; zero means none. */
+  bonusPoints?: number;
+  /** The criteria this award is judged on, when it was picked from a criteria. */
+  criteriaId?: number | null;
+  subCriteriaId?: number | null;
 }
 
 /**
  * Points an award percentage is worth. A 5% award adds 5 points, so the
- * percentage is used as it stands.
+ * percentage is used as it stands. The admin's extra bonus points are added on
+ * top of it, so an award of 5% with 2 bonus points is worth 7.
  */
-export function awardPoints(percentage: number | null | undefined): number {
+export function awardPoints(
+  percentage: number | null | undefined,
+  bonusPoints?: number | null,
+): number {
   const value = Number(percentage);
-  if (!Number.isFinite(value) || value <= 0) return 0;
-  return value;
+  const bonus = Number(bonusPoints);
+  const base = Number.isFinite(value) && value > 0 ? value : 0;
+  const extra = Number.isFinite(bonus) && bonus > 0 ? bonus : 0;
+  return base + extra;
 }
 
 /** The awards of one phase, so a preliminary award never counts in the final. */
@@ -41,6 +52,9 @@ export function contestantAwardBonus(
   awards: SpecialAwardRow[],
 ): { points: number; awards: SpecialAwardRow[] } {
   const won = awards.filter((award) => award.contestantIds.includes(contestantId));
-  const points = won.reduce((sum, award) => sum + awardPoints(award.percentage), 0);
+  const points = won.reduce(
+    (sum, award) => sum + awardPoints(award.percentage, award.bonusPoints),
+    0,
+  );
   return { points, awards: won };
 }
