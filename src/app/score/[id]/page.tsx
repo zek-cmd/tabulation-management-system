@@ -1067,6 +1067,10 @@ export default function JudgeScorePage() {
         // Fields the judge does not fill in are not required: auto ones are set for them,
         // and one the admin already encoded is not theirs to type.
         if (sub.autoAssignToAllContestants || adminEncodedTalentCriteria.has(sub.id)) return;
+        // A box closed by an earlier Submit Score is not theirs to send again; the
+        // row Submit sends only the boxes still open, so a partly submitted
+        // criteria never blocks the rest of that contestant.
+        if (isSubLocked(main.id, sub.id)) return;
         const val = scores[`${contestant.id}_${sub.id}`];
         if (val === undefined || val === "") {
           missing.push(sub.name);
@@ -1513,19 +1517,19 @@ export default function JudgeScorePage() {
     return true;
   };
 
-  // True once any box this judge could type is already submitted through
-  // Submit Criteria. The row's own Submit sends every criteria at once, so on a
-  // sheet where a criteria is already locked it would be refused - the judge is
-  // pointed at Submit Criteria for whatever is left instead.
-  // Boxes they never type are skipped.
-  const someBoxAlreadySubmitted = () => {
+  // True once EVERY box this judge could type is already submitted through
+  // Submit Score. Only then is the row's own Submit pointless: it would send
+  // nothing new. A criteria submitted in part leaves the rest of the boxes open,
+  // so the row Submit keeps working for whatever is left. Boxes the judge never
+  // types are skipped.
+  const rowFullySubmitted = () => {
     for (const main of mainGroups) {
       for (const sub of main.subCriterias) {
         if (sub.autoAssignToAllContestants || adminEncodedTalentCriteria.has(sub.id)) continue;
-        if (isSubLocked(main.id, sub.id)) return true;
+        if (!isSubLocked(main.id, sub.id)) return false;
       }
     }
-    return false;
+    return true;
   };
 
   // Logout handler
@@ -1854,8 +1858,8 @@ export default function JudgeScorePage() {
                                 size="sm"
                                 className="h-7 px-2 text-[11px]"
                                 onClick={() => handleSubmit(contestant)}
-                                disabled={submitting || allSubmitted || isJudgeLocked() || someBoxAlreadySubmitted()}
-                                title={someBoxAlreadySubmitted() ? "Some boxes are already submitted - use Submit Score for the rest" : undefined}
+                                disabled={submitting || allSubmitted || isJudgeLocked() || rowFullySubmitted()}
+                                title={rowFullySubmitted() ? "Every box is already submitted - the admin must unlock one to score it again" : undefined}
                               >
                                 Submit
                               </Button>
@@ -1969,8 +1973,8 @@ export default function JudgeScorePage() {
                                 size="sm"
                                 className="h-7 px-2 text-[11px]"
                                 onClick={() => handleSubmit(contestant)}
-                                disabled={submitting || allSubmitted || isJudgeLocked() || someBoxAlreadySubmitted()}
-                                title={someBoxAlreadySubmitted() ? "Some boxes are already submitted - use Submit Score for the rest" : undefined}
+                                disabled={submitting || allSubmitted || isJudgeLocked() || rowFullySubmitted()}
+                                title={rowFullySubmitted() ? "Every box is already submitted - the admin must unlock one to score it again" : undefined}
                               >
                                 Submit
                               </Button>

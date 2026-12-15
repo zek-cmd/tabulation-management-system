@@ -74,20 +74,27 @@ export async function POST(req: NextRequest) {
   // is what the "Finished criteria" panel on the Raw Scores page does.
   const doneCriteria = await prisma.criteriaSubmission.findMany({
     where: { judgeId: Number(judgeId), eventId: Number(eventId), phase: scorePhase, reopenedAt: null },
-    select: { criteriaId: true },
+    select: { criteriaId: true, submittedSubCriteriaIds: true },
   });
   if (doneCriteria.length) {
-    const doneIds = new Set(doneCriteria.map(d => d.criteriaId));
+    const doneByMain = new Map(doneCriteria.map(d => [d.criteriaId, d]));
     const touchedIds = [...new Set((scores as { subCriteriaId: number }[]).map(s => Number(s.subCriteriaId)))];
     const parents = await prisma.criteria.findMany({
       where: { id: { in: touchedIds } },
       select: { id: true, parentId: true },
     });
     const mainOf = new Map(parents.map(c => [c.id, c.parentId]));
+    // A criteria submitted only in part closed just the boxes it named, so its
+    // other boxes stay open and the row Submit can still fill them. A row with
+    // no box list closed the whole criteria, which locks every box inside it.
     const blocked = touchedIds.filter(id => {
-      const main = mainOf.get(id);
       // A sub-criteria belongs to its main criteria; a main criteria is its own.
-      return doneIds.has(main ?? id) || doneIds.has(id);
+      const main = mainOf.get(id) ?? id;
+      const row = doneByMain.get(main) ?? doneByMain.get(id);
+      if (!row) return false;
+      if (!Array.isArray(row.submittedSubCriteriaIds)) return true;
+      const closed = (row.submittedSubCriteriaIds as unknown[]).map(v => Number(v));
+      return closed.includes(id);
     });
     if (blocked.length) {
       return NextResponse.json(
@@ -122,11 +129,16 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+  // Only the boxes being re-sent are replaced. The row Submit sends just the
+  // boxes still open, so wiping the whole contestant would erase the scores of a
+  // criteria they already submitted.
+  const touchedBoxIds = [...new Set((scores as { subCriteriaId: number }[]).map(s => Number(s.subCriteriaId)))];
   await prisma.score.deleteMany({
     where: {
       judgeId: Number(judgeId),
       eventId: Number(eventId),
       phase: scorePhase,
+      criteriaId: { in: touchedBoxIds },
       // Submitting one contestant must never wipe the others
       ...(contestantId ? { contestantId: Number(contestantId) } : {}),
     },
