@@ -34,10 +34,8 @@ interface Contestant {
 interface RankPerJudgeTableProps {
   eventId?: number;
   phase?: string;
-  /** "top" keeps only the strongest few of each gender group, for printing. */
+  /** "top" groups by gender category; every contestant is still listed. */
   show?: "all" | "top";
-  /** How many per gender group when show is "top". */
-  topCount?: number;
   eventSettings?: {
     separateGenders: boolean;
     genderOrder?: string;
@@ -51,7 +49,7 @@ interface RankPerJudgeTableProps {
   } | null;
 }
 
-export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, phase = "PRELIMINARY", eventSettings, show = "all", topCount }) => {
+export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, phase = "PRELIMINARY", eventSettings, show = "all" }) => {
   const [loading, setLoading] = useState(true);
   const [scores, setScores] = useState<RawScore[]>([]);
   const [judges, setJudges] = useState<Judge[]>([]);
@@ -291,12 +289,9 @@ export const RankPerJudgeTable: React.FC<RankPerJudgeTableProps> = ({ eventId, p
   // Helper function to render a ranking table
   const renderRankingTable = (rowsIn: RankRow[] | undefined | null, title?: string) => {
     if (!rowsIn) return null;
-    // "Top per category" trims each gender group to its strongest few, so a
-    // printed pageant sheet reads winners apart from the full list of names.
-    // A finalists count of 0 (never filled in) must not trim the list away.
-    const configuredTop = eventSettings?.finalistsCount ?? 0;
-    const limit = topCount && topCount > 0 ? topCount : (configuredTop > 0 ? configuredTop : 5);
-    const rows = show === "top" ? rowsIn.slice(0, limit) : rowsIn;
+    // "Top per category" is about the grouping, not the count: every contestant
+    // is listed, inside their own gender category and in rank order.
+    const rows = rowsIn;
 
     return (
       <div className="mb-6">

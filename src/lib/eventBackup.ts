@@ -40,6 +40,7 @@ const FOREIGN_KEYS: Record<string, { table: TableName; parent: TableName }> = {
   contestantId: { table: "contestant", parent: "contestant" },
   judgeId: { table: "judge", parent: "judge" },
   criteriaId: { table: "criteria", parent: "criteria" },
+  subCriteriaId: { table: "criteria", parent: "criteria" },
   parentId: { table: "criteria", parent: "criteria" },
   awardId: { table: "special_award", parent: "special_award" },
   penaltyId: { table: "penalty", parent: "penalty" },
@@ -409,7 +410,7 @@ export async function importEventFromSql(
     // A score points at a criteria, so it must come after the criteria block
     // below - writing it earlier would leave criteriaId with no parent to map
     // to and the insert would fail.
-    const parentOrder: TableName[] = ["contestant", "judge", "special_award", "penalty"];
+    const parentOrder: TableName[] = ["contestant", "judge", "penalty"];
 
     for (const table of parentOrder) {
       for (const statement of byTable(table)) {
@@ -452,6 +453,21 @@ export async function importEventFromSql(
       pending = next;
     }
 
+    // An award may name a criteria it is judged on (criteriaId), so it can only
+    // be written once every criteria row above has a new id to map to. It used
+    // to sit in the block above, which is why a backup holding an award built on
+    // a criteria failed with "points at a criteria row that is not in this file".
+    for (const statement of byTable("special_award")) {
+      await insertRow(tx, "special_award", statement.row, idMap, {
+        // The ticked boxes live in one JSON column, so they are rewired here:
+        // "12" follows criteria 12 and "12:5" both its criteria and its
+        // sub-criteria. A tick whose row is missing from the file is dropped,
+        // which only shortens the list this award is judged on.
+        criteriaTicks: remapTicks(statement.row.criteriaTicks, idMap.criteria),
+      });
+      counts.special_award = (counts.special_award ?? 0) + 1;
+    }
+
     // Everything that points at a contestant, judge, criteria, award or penalty.
     // Only now is every parent of every row in this file already written.
     const childOrder: TableName[] = [
@@ -477,6 +493,37 @@ export async function importEventFromSql(
       counts,
     };
   });
+}
+
+// Rewires the ticked boxes of an award onto the new criteria ids. Ticks are
+// stored as ["12", "12:5"], so each part is looked up in the map and a missing
+// parent is skipped instead of copied, which would point at another event.
+function remapTicks(raw: unknown, criteriaIds: Map<number, number> | undefined): string | null {
+  if (raw === null || raw === undefined || !criteriaIds) return null;
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(parsed)) return null;
+
+  const remapped: string[] = [];
+  for (const tick of parsed) {
+    const parts = String(tick).split(":");
+    const main = criteriaIds.get(Number(parts[0]));
+    if (main === undefined) continue;
+    if (parts.length > 1 && parts[1]) {
+      const sub = criteriaIds.get(Number(parts[1]));
+      if (sub === undefined) continue;
+      remapped.push(`${main}:${sub}`);
+      continue;
+    }
+    remapped.push(String(main));
+  }
+  return JSON.stringify(remapped);
 }
 
 // Writes one row and remembers its new id under its old one. The stored id is

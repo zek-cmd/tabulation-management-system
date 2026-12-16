@@ -373,8 +373,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                           <span className="flex flex-col items-start gap-0.5">
                             <span className="text-sm font-medium">Top per gender category</span>
                             <span className="text-xs font-normal text-muted-foreground">
-                              Only the top {event?.finalistsCount ?? 5} of each category, so the
-                              winners are easy to tell apart.
+                              The full list, split into gender categories and kept in rank order.
                             </span>
                           </span>
                         </Button>
@@ -501,8 +500,7 @@ export function ResultsTab({ categories, categoriesLoading, eventId, event, phas
                           <span className="flex flex-col items-start gap-0.5">
                             <span className="text-sm font-medium">Top per gender category</span>
                             <span className="text-xs font-normal text-muted-foreground">
-                              Only the top {event?.finalistsCount ?? 5} of each category, so the
-                              winners are easy to tell apart.
+                              The full list, split into gender categories and kept in rank order.
                             </span>
                           </span>
                         </Button>

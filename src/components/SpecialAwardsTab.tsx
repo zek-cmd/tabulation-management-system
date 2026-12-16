@@ -10,7 +10,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { toast } from "sonner";
 import { getApiUrl } from "@/lib/api";
 import { isMultiPhase, phaseLabel, phaseOptions, type EventPhase } from "@/lib/phases";
-import { awardPoints, type SpecialAwardRow } from "@/lib/specialAwards";
+import { awardPoints, awardTickIds, type SpecialAwardRow } from "@/lib/specialAwards";
 import { AwardCriteriaPicker } from "@/components/AwardCriteriaPicker";
 import { Trophy, Edit, Trash2, Plus } from "lucide-react";
 
@@ -52,8 +52,8 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
   const [newName, setNewName] = useState("");
   const [newPercentage, setNewPercentage] = useState("");
   const [newBonus, setNewBonus] = useState("");
-  const [newCriteriaId, setNewCriteriaId] = useState("");
-  const [newSubCriteriaId, setNewSubCriteriaId] = useState("");
+  // The boxes this award is judged on, ticked across any number of criteria.
+  const [newTicks, setNewTicks] = useState<string[]>([]);
   const [newWinners, setNewWinners] = useState<number[]>([]);
 
   const [editOpen, setEditOpen] = useState(false);
@@ -61,8 +61,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
   const [editName, setEditName] = useState("");
   const [editPercentage, setEditPercentage] = useState("");
   const [editBonus, setEditBonus] = useState("");
-  const [editCriteriaId, setEditCriteriaId] = useState("");
-  const [editSubCriteriaId, setEditSubCriteriaId] = useState("");
+  const [editTicks, setEditTicks] = useState<string[]>([]);
   const [editWinners, setEditWinners] = useState<number[]>([]);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -133,8 +132,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
           phase: selectedPhase,
           contestantIds: newWinners,
           bonusPoints: Number(newBonus) || 0,
-          criteriaId: newCriteriaId ? Number(newCriteriaId) : 0,
-          subCriteriaId: newSubCriteriaId ? Number(newSubCriteriaId) : 0,
+          criteriaTicks: newTicks,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -147,8 +145,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
       setNewName("");
       setNewPercentage("");
       setNewBonus("");
-      setNewCriteriaId("");
-      setNewSubCriteriaId("");
+      setNewTicks([]);
       setNewWinners([]);
       fetchAwards();
     } catch {
@@ -163,8 +160,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
     setEditName(award.name);
     setEditPercentage(String(award.percentage));
     setEditBonus(award.bonusPoints ? String(award.bonusPoints) : "");
-    setEditCriteriaId(award.criteriaId ? String(award.criteriaId) : "");
-    setEditSubCriteriaId(award.subCriteriaId ? String(award.subCriteriaId) : "");
+    setEditTicks([]);
     setEditWinners([...award.contestantIds]);
     setEditOpen(true);
   };
@@ -195,8 +191,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
           percentage: Number(editPercentage),
           contestantIds: editWinners,
           bonusPoints: Number(editBonus) || 0,
-          criteriaId: editCriteriaId ? Number(editCriteriaId) : 0,
-          subCriteriaId: editSubCriteriaId ? Number(editSubCriteriaId) : 0,
+          criteriaTicks: editTicks,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -298,8 +293,7 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
                   setNewName("");
                   setNewPercentage("");
                   setNewBonus("");
-                  setNewCriteriaId("");
-                  setNewSubCriteriaId("");
+                  setNewTicks([]);
                   setNewWinners([]);
                 }
               }}
@@ -371,10 +365,8 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
                             : [...new Set([...prev, ...ids])]
                         )
                       }
-                      criteriaId={newCriteriaId}
-                      subCriteriaId={newSubCriteriaId}
-                      onCriteriaChange={setNewCriteriaId}
-                      onSubCriteriaChange={setNewSubCriteriaId}
+                      ticks={newTicks}
+                      onTicksChange={setNewTicks}
                       separateGenders={event.separateGenders}
                       genderOrder={event.genderOrder}
                       genders={event.genders}
@@ -419,6 +411,11 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
                         <span className="text-xs text-muted-foreground">{phaseLabel(phases, award.phase)}</span>
                       )}
                     </div>
+                    {awardTickIds(award).length > 0 && (
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        Judged on {awardTickIds(award).length} box{awardTickIds(award).length === 1 ? "" : "es"}
+                      </div>
+                    )}
                     <div className="mt-1 text-sm text-muted-foreground">
                       {award.contestantIds.length === 0 ? (
                         "No qualified candidates"
@@ -510,10 +507,8 @@ export function SpecialAwardsTab({ event, currentPhase }: SpecialAwardsTabProps)
                   )
                 }
                 award={editing}
-                criteriaId={editCriteriaId}
-                subCriteriaId={editSubCriteriaId}
-                onCriteriaChange={setEditCriteriaId}
-                onSubCriteriaChange={setEditSubCriteriaId}
+                ticks={editTicks}
+                onTicksChange={setEditTicks}
                 separateGenders={event.separateGenders}
                 genderOrder={event.genderOrder}
                 genders={event.genders}

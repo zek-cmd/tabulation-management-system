@@ -2,6 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyJudgeViews } from "@/lib/realtimeNotify";
 
+/**
+ * The ticked boxes an award is judged on, cleaned from what the form sends.
+ * A tick is "12" for the whole criteria 12, or "12:5" for its sub-criteria 5.
+ * Anything malformed is dropped, so a stray value cannot break the save.
+ */
+function readTicks(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const tick = String(item).trim();
+    if (/^(\d+)(:\d+)?$/.test(tick)) seen.add(tick);
+  }
+  return [...seen];
+}
+
 // Special awards of one event, each with the contestants who qualified for it.
 // The row shape is the one src/lib/specialAwards.ts expects:
 // { id, name, percentage, phase, contestantIds }
@@ -36,6 +51,7 @@ export async function GET(req: NextRequest) {
       bonusPoints: award.bonusPoints,
       criteriaId: award.criteriaId,
       subCriteriaId: award.subCriteriaId,
+      criteriaTicks: award.criteriaTicks,
     })),
   );
 }
@@ -57,6 +73,9 @@ export async function POST(req: NextRequest) {
   const subCriteriaId = Number.isFinite(Number(body?.subCriteriaId)) && Number(body?.subCriteriaId) > 0
     ? Number(body.subCriteriaId)
     : null;
+  // The ticked boxes, as "criteria" or "criteria:sub" strings. Any number of
+  // them, across any number of criteria.
+  const criteriaTicks = readTicks(body?.criteriaTicks);
   const contestantIds = Array.isArray(body?.contestantIds)
     ? body.contestantIds.map((id: unknown) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
     : [];
@@ -97,6 +116,7 @@ export async function POST(req: NextRequest) {
       bonusPoints,
       criteriaId,
       subCriteriaId,
+      criteriaTicks,
       winners: {
         create: contestantIds.map((contestantId: number) => ({ contestantId, eventId })),
       },
@@ -115,6 +135,7 @@ export async function POST(req: NextRequest) {
     bonusPoints: award.bonusPoints,
     criteriaId: award.criteriaId,
     subCriteriaId: award.subCriteriaId,
+    criteriaTicks: award.criteriaTicks,
   });
 }
 
@@ -132,7 +153,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Award not found" }, { status: 404 });
   }
 
-  const data: { name?: string; percentage?: number; phase?: string; bonusPoints?: number; criteriaId?: number | null; subCriteriaId?: number | null } = {};
+  const data: { name?: string; percentage?: number; phase?: string; bonusPoints?: number; criteriaId?: number | null; subCriteriaId?: number | null; criteriaTicks?: string[] } = {};
 
   if (body?.name !== undefined) {
     const name = typeof body.name === "string" ? body.name.trim() : "";
@@ -163,6 +184,9 @@ export async function PATCH(req: NextRequest) {
     data.subCriteriaId = Number.isFinite(Number(body.subCriteriaId)) && Number(body.subCriteriaId) > 0
       ? Number(body.subCriteriaId)
       : null;
+  }
+  if (body?.criteriaTicks !== undefined) {
+    data.criteriaTicks = readTicks(body.criteriaTicks);
   }
 
   if (typeof body?.phase === "string" && body.phase) {
@@ -218,6 +242,7 @@ export async function PATCH(req: NextRequest) {
     bonusPoints: updated?.bonusPoints,
     criteriaId: updated?.criteriaId,
     subCriteriaId: updated?.subCriteriaId,
+    criteriaTicks: updated?.criteriaTicks,
   });
 }
 

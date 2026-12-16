@@ -71,7 +71,6 @@ export default function PrintRankPerJudgePage() {
           phase={phase}
           eventSettings={eventSettings}
           show={showTop ? "top" : "all"}
-          topCount={(eventSettings?.finalistsCount ?? 0) > 0 ? eventSettings!.finalistsCount : 5}
         />
         {/* Judges Footer: 3 per row */}
         <div className="w-full mt-16 print:mt-12 flex flex-col items-center">

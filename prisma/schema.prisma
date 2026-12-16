@@ -287,6 +287,10 @@ model SpecialAward {
   // an award with neither criteria stays a plain hand-picked award.
   criteriaId   Int?
   subCriteriaId Int?
+  // Every ticked box of the award as JSON: ["12", "12:5"]. "12" is the whole
+  // criteria 12, "12:5" only its sub-criteria 5. An award may be judged on
+  // several criteria and sub-criteria at once.
+  criteriaTicks Json?
   // The phase the bonus is added in, so a preliminary award does not carry over.
   phase      String   @default("PRELIMINARY")
   createdAt  DateTime @default(now())

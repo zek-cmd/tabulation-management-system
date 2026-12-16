@@ -49,15 +49,13 @@ interface FinalRankTableProps {
     tieBreakingStrategy?: string;
   } | null;
   /**
-   * "all" lists every contestant in order. "top" keeps only the strongest few
-   * of each gender category, so the winners per category are easy to tell apart.
+   * "all" lists every contestant in one order. "top" groups them by gender
+   * category, with every contestant of each category still listed.
    */
   show?: "all" | "top";
-  /** How many go through per category in "top" mode. Defaults to the finalists count. */
-  topCount?: number;
 }
 
-export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase = "PRELIMINARY", eventSettings, show = "all", topCount }) => {
+export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase = "PRELIMINARY", eventSettings, show = "all" }) => {
   const [loading, setLoading] = useState(true);
   const [scores, setScores] = useState<RawScore[]>([]);
   const [judges, setJudges] = useState<Judge[]>([]);
@@ -269,11 +267,9 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
     genderRankings = null;
   }
 
-  // How many go through per category when the admin asked for the top of each.
-  // A finalists count of 0 (never filled in) must not trim the list to nothing,
-  // so it falls back to 5.
-  const configuredTop = eventSettings?.finalistsCount ?? 0;
-  const topN = topCount && topCount > 0 ? topCount : (configuredTop > 0 ? configuredTop : 5);
+  // "Top per category" is about the grouping, not the count: every contestant is
+  // listed, inside their own gender category and in rank order. The old trim by
+  // finalists count is gone, so nothing is hidden behind a short list.
   // Helper function to render ordinal rank
   const getOrdinalRank = (rank: number): string => {
     if (rank === 1) return "1st";
@@ -284,13 +280,8 @@ export const FinalRankTable: React.FC<FinalRankTableProps> = ({ eventId, phase =
 
   // Helper function to render a ranking table
   const renderRankingTable = (rankingData: typeof rankings, title?: string) => {
-    // "Top per category" keeps only the strongest few, so a pageant's winners in
-    // each gender category can be read apart from the full list of names.
-    const rows = rankingData
-      ? show === "top"
-        ? rankingData.slice(0, topN)
-        : rankingData
-      : rankingData;
+    // Everyone stays on the sheet: "top per category" only changes the grouping.
+    const rows = rankingData;
     return (
     <div className="mb-6">
       {title && <h3 className="text-lg font-semibold mb-2">{title}</h3>}
